@@ -49,7 +49,7 @@ claim of independent validation on physical FM-11 hardware.
 | AFE7h | sub / read | Assert ATTENTION and clear acknowledgement |
 | FD04h | main / read | Return and clear ATTENTION (bit 0), BREAK (bit 1) |
 | FD04h | main / write | Clear ATTENTION, set acknowledgement to 80h |
-| AFF3h | sub / read | Return and clear acknowledgement; if bit 7 was clear and no ATTENTION is pending, assert ATTENTION |
+| AFF3h | sub / read | Return and clear acknowledgement; retry ATTENTION if bit 7 was clear and no ATTENTION is pending or claimed (Linux refinement) |
 
 FD20h..FD22h are not main-side writable RAM: writes are ignored and reads
 do not consume data. AFF0h..AFF2h are not DMA registers or readback mirrors.
@@ -76,9 +76,8 @@ INT 09h respectively. This vector base is configurable.
 This is a driver design sequence to validate, not a drop-in replacement
 for the proprietary BIOS. The reported CP/M.SYS handler reads FD20h,
 FD22h, FD21h in that order; preserve that order when reproducing its
-protocol until the event encoding is fully understood. The reported
-FD20h bit 3 / FD21h bit 0 tests are provisional clues, not a complete
-keyboard-event specification.
+protocol until the event encoding is fully understood. The FD20h bit 3 / FD21h bit 0 tests are confirmed in the analyzed
+Japanese CP/M-86 handler, but do not define every event type.
 
 ### Validation and source history
 
@@ -97,8 +96,8 @@ keyboard-event specification.
 
 ### Remaining investigation
 
-* Confirm the complete keyboard event encoding and standard/compatible
-  ROM command modes that enable asynchronous events. Successful typing
+* Confirm the remaining keyboard event encodings beyond the ordinary-character
+  subset and additional stock ROM command modes. Successful typing
   alone does not establish that every event traverses the intended ISR.
 * FD02 bit 7 was reported in the v128 investigation as selecting direct
   main-CPU keyboard input (FD00/FD01) versus sub-CPU delivery. Treat this
@@ -133,3 +132,74 @@ No proprietary ROM or OS binary is included in these notes.
 For this port, establish whether the Z80 can service the relevant IRQ
 while owning the bus; otherwise design a safe 6809/Z80 handoff or use a
 verified direct keyboard route. Test WBOOT and V20 8080-mode separately.
+
+## EXT-3D: confirmed console notification interface (2026-11-29)
+
+The stock display ROM analysis (CDFBh/CE33h/CE3Eh, E3D6h,
+E3F8h..E3FFh, CB39h) and the compatible ROM implementation establish
+the ordinary-character notification subset:
+
+| Mailbox command FC82h | Argument | Effect |
+| --- | --- | --- |
+| 0Ch | FC83h high byte, FC84h low byte | Replace console flag word |
+| 0Eh | FC83h = 0Ch | Clear flag 12; polling mode |
+| 0Fh | FC83h = 0Ch | Set flag 12; asynchronous mode |
+
+Flag 12 is mask 1000h (bit 4 of the high byte), not mask 000Ch.
+Use the single-bit commands to preserve other console flags, including
+cursor enable (bit 0). Follow normal mailbox HALT/release/READY
+protocol and check FC80h for the command result.
+
+For ordinary characters the compatible ROM publishes FD20h=08h,
+FD21h=00h, FD22h=character, asserts ATTENTION by reading AFE7h,
+and holds that payload until main-side FD04h write acknowledgement.
+The stock Japanese CP/M-86 handler tests FD20h bit 3 and rejects
+FD21h bit 0 set; this does not define every other event encoding.
+Read FD04h once in the ISR, then FD20h, FD22h, FD21h, and acknowledge
+FD04h even for an unhandled ATTENTION event. Preserve BREAK and
+other sources in the shared interrupt dispatcher.
+
+The compatible firmware uses a 63-entry sub-CPU raw FIFO filled by
+FIRQ, with foreground event delivery. It drops extended/PF events in
+asynchronous ordinary-character mode; do not infer full key support.
+Do not use 29h/2Dh to consume the same FIFO concurrently with event
+delivery. In polling mode 29h returns FC83h=character, FC84h=01h
+or 8000h if empty; 2Dh returns raw flags/code or 8000h if empty.
+ASCII NUL is not an empty result. Drain/ack outstanding events before
+disabling notification, then resume polling; queued events and keys
+arriving during a mode transition need explicit driver policy.
+In particular the current compatible service checks flag 12 before
+consuming AFF3 ACK; mode changes with an outstanding event are not
+covered by the existing regression. Do not assume seamless switching.
+
+The Linux emulator inhibits AFF3 retry between a main-side FD04h read
+which claims ATTENTION and its write ACK, preventing an extra PIC edge
+in the Japanese CP/M-86 ISR. This is an emulator synchronization
+refinement, not a verified physical-hardware rule.
+
+EXT-3C coverage is already present in compatible_display.cpp and
+registered for both MC6809 and native HD6309 ROMs: flag 12 set/clear,
+FD20h..FD22h, stable payload until ACK, next event, no extra pending
+event after final ACK, polling fallback, and 0Ch flag-word selection.
+The user confirmed Japanese CP/M-86 keyboard input, full-width banner
+and cursor, and CP/M-80 boot with compatible ROMs. FM Calc startup
+colors were also confirmed. These are reported integration results,
+not an assertion that all CTests or physical hardware have passed.
+The ported OS drivers themselves remain polling-based; this document
+does not change their implementation.
+
+Reference: [compatible ROM source and regression](https://github.com/sueyasu/fm11-emulator/tree/main/roms/compatible),
+[compatible_display.cpp](https://github.com/sueyasu/fm11-emulator/blob/main/tests/compatible_display.cpp),
+[DISPLAY.md](https://github.com/sueyasu/fm11-emulator/blob/main/roms/compatible/DISPLAY.md).
+
+### CP/M-80 implementation checklist
+
+Keep the current polling BIOS until interrupt ownership is established
+for both Z80 bus takeover and V20 8080 emulation. Determine whether
+the 6809 can service ATTENTION while the Z80 is active, or whether a
+Z80-side handler or a verified alternative keyboard route is required.
+Never assume the 8088 IRQ3 IVT sequence is executable in 8080 mode.
+Preserve CONST/CONIN and IOBYTE routing, serial coexistence, handoff,
+and WBOOT. Test both CPU routes with repeated characters, FIFO full,
+pending ACK during handoff, and warm boot. Install producer and
+consumer synchronization before enabling notification.
