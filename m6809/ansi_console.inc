@@ -579,99 +579,56 @@ AnsiClearHome
         rts
 
 AnsiEraseLine
-        lda     CurRow
-        sta     LineRow
-        lda     CurCol
-        sta     LineCol
         cmpb    #1
-        lbeq     AELStart
+        beq     RectPrefix
         cmpb    #2
-        lbeq     AELAll
-        lbra    NativeEraseEOL
-AELStart
-        lda     LineRow
-        ldb     #1
-        lbsr    AnsiGoto
-        lbcs    AnsiReturnError
-        ldb     LineCol
-        lbsr    EraseCells
-        lbcs    AnsiReturnError
-        lbra     AELRestore
-AELAll
-        lda     LineRow
-        ldb     #1
-        lbsr    AnsiGoto
-        lbcs    AnsiReturnError
-        lbsr    NativeEraseEOL
-        lbcs    AnsiReturnError
-AELRestore
-        lda     LineRow
-        ldb     LineCol
-        lbra    AnsiGoto
-
+        lbne    NativeEraseEOL
+        ldb     #SCR_COLS
+        bra     RectLine
+RectPrefix
+        ldb     CurCol
+RectLine
+        lda     #1
+        bra     RectCurrentRow
 AnsiEraseChars
-        lda     CurRow
-        sta     LineRow
-        lda     CurCol
-        sta     LineCol
-        lbsr    EraseCells
-        lbcs    AnsiReturnError
-        lda     LineRow
-        ldb     LineCol
-        lbra    AnsiGoto
-
-EraseCells
-        cmpb    #0
-        lbeq     ECDone
         lda     #SCR_COLS+1
         suba    CurCol
-        sta     TmpCol
-        cmpb    TmpCol
-        lbhs     ECToEOL
-ECSpaces
-        pshs    x
-        ldx     #0
-        lbsr    LocalPutString
+        pshs    a
+        cmpb    ,s
+        blo     RectCountOK
+        ldb     ,s
+RectCountOK
+        leas    1,s
+        addb    CurCol
+        decb
+        lda     CurCol
+RectCurrentRow
+        pshs    x,d
+        lda     CurRow
+        tfr     a,b
+        tfr     d,x
+        puls    d
+        lbsr    LocalPutRect
         puls    x,pc
-ECToEOL
-        lbsr    NativeEraseEOL
-        lbcs    AnsiReturnError
-ECDone
-        rts
-
 AnsiEraseToEnd
         lbra    NativeEraseEOS
-
 AnsiEraseFromStart
         lda     CurRow
-        sta     WorkRow
-        lda     CurCol
-        sta     WorkCol
+        cmpa    #1
+        beq     RectPrefix
+        pshs    x
+        deca
+        tfr     a,b
         lda     #1
-AEFSRow
-        cmpa    WorkRow
-        lbhs     AEFSCurrent
-        sta     TmpRow
-        ldb     #1
-        lbsr    AnsiGoto
-        lbcs    AnsiReturnError
-        ldb     #2
-        lbsr    AnsiEraseLine
-        lbcs    AnsiReturnError
-        lda     TmpRow
-        inca
-        lbra     AEFSRow
-AEFSCurrent
-        lda     WorkRow
-        ldb     WorkCol
-        lbsr    AnsiGoto
-        lbcs    AnsiReturnError
-        ldb     #1
-        lbsr    AnsiEraseLine
-        lbcs    AnsiReturnError
-        lda     WorkRow
-        ldb     WorkCol
-        lbra    AnsiGoto
+        tfr     d,x
+        lda     #1
+        ldb     #SCR_COLS
+        lbsr    LocalPutRect
+        puls    x
+        bcs     RectReturn
+        bra     RectPrefix
+RectReturn
+        rts
 
 NativeEraseEOL
         lda     #'T

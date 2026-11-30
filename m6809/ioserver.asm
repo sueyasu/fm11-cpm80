@@ -346,6 +346,41 @@ LocalPutEscape
         puls    b,x,pc
 
 * B=count (1..124), X=source, or zero for repeated spaces.
+* A/B=first/last column, X=first/last row, 1-based.
+LocalPutRect
+        pshs    d,x,y
+        leas    -11,s
+        lda     NativeAttr
+        sta     ,s
+        lda     #$20
+        sta     1,s
+        clr     2,s
+        lda     11,s
+        deca
+        sta     3,s
+        clr     4,s
+        lda     13,s
+        deca
+        sta     5,s
+        clr     6,s
+        lda     12,s
+        deca
+        sta     7,s
+        clr     8,s
+        lda     14,s
+        deca
+        sta     9,s
+        lda     #$0E
+        sta     10,s
+        tfr     s,x
+        lbsr    LocalPutRectCommand
+        leas    11,s
+        puls    d,x,y,pc
+LocalPutRectCommand
+        pshs    a,b,x,y
+        lda     #$20
+        ldb     #11
+        lbra    LpcStart
 LocalPutString
         pshs    a,b,x,y
         lda     #$03
@@ -382,6 +417,8 @@ LpcInstall
         ldd     ,s
         sta     >FM11_SUB_SHARED+2
         stb     >FM11_SUB_SHARED+3
+        cmpa    #$20
+        beq     LpcRectPayload
         cmpa    #$03
         bne     LpcRelease
         ldx     2,s
@@ -400,6 +437,11 @@ LpcFill
         sta     ,y+
         decb
         bne     LpcFill
+        bra     LpcRelease
+LpcRectPayload
+        ldx     2,s
+        ldy     #FM11_SUB_SHARED+3
+        bra     LpcCopy
 LpcRelease
         clr     >CPUCTL
         ldx     #SUB_WAIT_MAX
