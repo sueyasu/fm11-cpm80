@@ -85,12 +85,7 @@ APEsc
         lbra     APEscapeReset
 
 APNativeEsc
-        pshs    a
-        lda     #ANSI_ESC
-        lbsr    LocalPutC
-        puls    a
-        lbcs    AnsiReturnError
-        lbsr    LocalPutC
+        lbsr    LocalPutEscape
         lbcs    AnsiReturnError
         clr     AnsiState
         andcc   #$FE
@@ -493,14 +488,17 @@ ASPSetColor
         rts
 
 ApplyNativeAttr
-        lda     #ANSI_ESC
-        lbsr    LocalPutC
-        lbcs    AnsiReturnError
-        lda     #'G
-        lbsr    LocalPutC
-        lbcs    AnsiReturnError
+        pshs    b,x
+        leas    -3,s
+        ldd     #$1B47
+        std     ,s
         lda     NativeAttr
-        lbra    LocalPutC
+        sta     2,s
+        tfr     s,x
+        ldb     #3
+        lbsr    LocalPutString
+        leas    3,s
+        puls    b,x,pc
 
 AnsiColorMap
         fcb     0,2,4,6,1,3,5,7
@@ -544,16 +542,21 @@ AGColLowOk
 AGColOk
         sta     TmpRow
         stb     TmpCol
+        pshs    b,x
+        leas    -3,s
         lda     #$12
-        lbsr    LocalPutC
-        lbcs    AnsiReturnError
+        sta     ,s
         lda     TmpCol
         deca
-        lbsr    LocalPutC
-        lbcs    AnsiReturnError
+        sta     1,s
         lda     TmpRow
         deca
-        lbsr    LocalPutC
+        sta     2,s
+        tfr     s,x
+        ldb     #3
+        lbsr    LocalPutString
+        leas    3,s
+        puls    b,x
         lbcs    AnsiReturnError
         lda     TmpRow
         sta     CurRow
@@ -626,15 +629,10 @@ EraseCells
         cmpb    TmpCol
         lbhs     ECToEOL
 ECSpaces
-        cmpb    #0
-        lbeq     ECDone
-        pshs    b
-        lda     #C_SPACE
-        lbsr    LocalPutC
-        puls    b
-        lbcs    AnsiReturnError
-        decb
-        lbra     ECSpaces
+        pshs    x
+        ldx     #0
+        lbsr    LocalPutString
+        puls    x,pc
 ECToEOL
         lbsr    NativeEraseEOL
         lbcs    AnsiReturnError
@@ -676,25 +674,16 @@ AEFSCurrent
         lbra    AnsiGoto
 
 NativeEraseEOL
-        lda     #ANSI_ESC
-        lbsr    LocalPutC
-        lbcs    AnsiReturnError
         lda     #'T
-        lbra    LocalPutC
+        lbra    LocalPutEscape
 
 NativeEraseEOS
-        lda     #ANSI_ESC
-        lbsr    LocalPutC
-        lbcs    AnsiReturnError
         lda     #'Y
-        lbra    LocalPutC
+        lbra    LocalPutEscape
 
 NativeEraseAll
-        lda     #ANSI_ESC
-        lbsr    LocalPutC
-        lbcs    AnsiReturnError
         lda     #'*
-        lbra    LocalPutC
+        lbra    LocalPutEscape
 
 RawPutCTracked
         pshs    a

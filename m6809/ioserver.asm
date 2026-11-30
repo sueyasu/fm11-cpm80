@@ -333,9 +333,29 @@ SerialMirrorWait
 
 * Send A through Display Sub System CHARACTER OUT ($12).  FD05 bit 7 controls
 * the subsystem while bit 0 remains clear so the 6809 retains the machine.
-LocalPutC
+* A=second byte of ESC pair.
+LocalPutEscape
         pshs    b,x
+        pshs    a
+        lda     #$1B
+        pshs    a
+        tfr     s,x
+        ldb     #2
+        lbsr    LocalPutString
+        leas    2,s
+        puls    b,x,pc
+
+* B=count (1..124), X=source, or zero for repeated spaces.
+LocalPutString
+        pshs    a,b,x,y
+        lda     #$03
+        bra     LpcStart
+LocalPutC
+        pshs    a,b,x,y
         tfr     a,b
+        lda     #SUB_CHAR_OUT
+LpcStart
+        pshs    a,b,x
         ldx     #SUB_WAIT_MAX
 LpcWaitReady
         lda     >CPUCTL
@@ -343,7 +363,7 @@ LpcWaitReady
         leax    -1,x
         cmpx    #0
         bne     LpcWaitReady
-        bra     LpcFail
+        lbra    LpcFail
 LpcHalt
         lda     #SUB_HALT
         sta     >CPUCTL
@@ -355,13 +375,32 @@ LpcWaitHalt
         cmpx    #0
         bne     LpcWaitHalt
         clr     >CPUCTL
-        bra     LpcFail
+        lbra    LpcFail
 LpcInstall
         clr     >FM11_SUB_SHARED
         clr     >FM11_SUB_SHARED+1
-        lda     #SUB_CHAR_OUT
+        ldd     ,s
         sta     >FM11_SUB_SHARED+2
         stb     >FM11_SUB_SHARED+3
+        cmpa    #$03
+        bne     LpcRelease
+        ldx     2,s
+        ldy     #FM11_SUB_SHARED+4
+        cmpx    #0
+        beq     LpcSpaces
+LpcCopy
+        lda     ,x+
+        sta     ,y+
+        decb
+        bne     LpcCopy
+        bra     LpcRelease
+LpcSpaces
+        lda     #$20
+LpcFill
+        sta     ,y+
+        decb
+        bne     LpcFill
+LpcRelease
         clr     >CPUCTL
         ldx     #SUB_WAIT_MAX
 LpcWaitDone
@@ -371,11 +410,13 @@ LpcWaitDone
         cmpx    #0
         bne     LpcWaitDone
 LpcFail
+        leas    4,s
         orcc    #$01
-        puls    b,x,pc
+        puls    a,b,x,y,pc
 LpcDone
+        leas    4,s
         andcc   #$FE
-        puls    b,x,pc
+        puls    a,b,x,y,pc
 
         include "ansi_console.inc"
 
