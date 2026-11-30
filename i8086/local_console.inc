@@ -11,6 +11,7 @@
 SUB_CPU_CTRL equ 0xFD05
 SUB_MAILBOX  equ 0xFC80
 SUB_CHAROUT  equ 0x12
+SUB_STRINGOUT equ 0x03
 SUB_INKEY2   equ 0x2D
 
 ; AL=command, AH=parameter. On success CF=0, AH=status/result FC83,
@@ -28,7 +29,7 @@ local_subcall:
     test al,0x80
     jz .halt
     loop .wait_ready
-    jmp short .failed
+    jmp .failed
 .halt:
     mov al,0x80
     out dx,al
@@ -40,7 +41,7 @@ local_subcall:
     loop .wait_halt
     xor al,al
     out dx,al
-    jmp short .failed
+    jmp .failed
 .install:
     mov dx,SUB_MAILBOX
     xor al,al
@@ -54,8 +55,35 @@ local_subcall:
     mov al,bh
     out dx,al
     inc dx
+    cmp bl,SUB_STRINGOUT
+    jne .single
+    push si
+    xor cx,cx
+    mov cl,bh
+    jcxz .filled
+    or si,si
+    jz .spaces
+.copy:
+    mov al,[si]
+    inc si
+    out dx,al
+    inc dx
+    loop .copy
+    jmp short .filled
+.spaces:
+    mov al,' '
+.fill:
+    out dx,al
+    inc dx
+    loop .fill
+.filled:
+    pop si
+    jmp short .release
+.single:
     xor al,al
     out dx,al
+.release:
+    xor al,al
     mov dx,SUB_CPU_CTRL
     out dx,al
     mov cx,0xffff
@@ -64,7 +92,7 @@ local_subcall:
     test al,0x80
     jz .completed
     loop .wait_complete
-    jmp short .failed
+    jmp .failed
 .completed:
     mov dx,SUB_MAILBOX+3
     in al,dx
@@ -91,6 +119,16 @@ local_native_putc:
     push ax
     mov ah,al
     mov al,SUB_CHAROUT
+    call local_subcall
+    pop ax
+    ret
+
+; CL=count (1..124), DS:SI=bytes, SI=0 repeats spaces.
+; Preserve all registers and return transport CF.
+local_native_block:
+    push ax
+    mov ah,cl
+    mov al,SUB_STRINGOUT
     call local_subcall
     pop ax
     ret
