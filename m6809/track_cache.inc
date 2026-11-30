@@ -283,14 +283,15 @@ CfwLoop
         ldx     #CacheDirtyMap
         lbsr    CacheBit
         bita    ,x
-        beq     CfwNext
+        lbeq    CfwNext
         lda     CacheIndex
         inca
         sta     PhysSector
-        lbsr    CacheLoadSector
         lda     PhysIs2HD
         cmpa    #2
         beq     CfwHddWrite
+        lbsr    CacheLoadSector
+        lda     PhysIs2HD
         tsta
         bne     CfwHD
         lbsr    MiniFdcWriteSector
@@ -299,9 +300,42 @@ CfwHD
         lbsr    StdFdcWriteSector
         bra     CfwWritten
 CfwHddWrite
-        lbsr    HddWriteSector
+        lda     CacheIndex
+        pshs    a
+        lda     #1
+        sta     CacheRunCount
+CfwScan
+        lda     CacheRunCount
+        cmpa    #16
+        bhs     CfwRunReady
+        inc     CacheIndex
+        lda     CacheIndex
+        cmpa    #CACHE_MAX_SECTORS
+        bhs     CfwRunReady
+        ldx     #CacheDirtyMap
+        lbsr    CacheBit
+        bita    ,x
+        beq     CfwRunReady
+        inc     CacheRunCount
+        bra     CfwScan
+CfwRunReady
+        puls    a
+        sta     CacheIndex
+        ldb     CacheRunCount
+        lbsr    HddWriteCacheRun
+        lbcs    CfwFail
+CfwClearRun
+        ldx     #CacheDirtyMap
+        lbsr    CacheBit
+        coma
+        anda    ,x
+        sta     ,x
+        dec     CacheRunCount
+        beq     CfwNext
+        inc     CacheIndex
+        bra     CfwClearRun
 CfwWritten
-        bcs     CfwFail
+        lbcs    CfwFail
         ldx     #CacheDirtyMap
         lbsr    CacheBit
         coma

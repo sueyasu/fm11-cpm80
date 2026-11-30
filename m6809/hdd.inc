@@ -102,10 +102,17 @@ HddDecode
         rts
 
 HddReadSector
+        clr     HddRunCount
         lda     #$22
         ldb     #DMA_READ_MODE
         bra     HddTransfer
 HddWriteSector
+        clr     HddRunCount
+        bra     HddWriteStart
+* B=count, CacheSlot/CacheIndex identify a contiguous physical run.
+HddWriteCacheRun
+        stb     HddRunCount
+HddWriteStart
         lda     #$23
         ldb     #DMA_WRITE_MODE
 HddTransfer
@@ -130,6 +137,8 @@ HddShift
         orb     HddLba+2
         stb     HddLba+2
         clr     DMA2_MODE
+        tst     HddRunCount
+        bne     HddCacheAddress
         tst     HddRaw
         beq     HddPrivate
         ldd     MBOX_DMA_H
@@ -141,8 +150,26 @@ HddPrivate
         std     DMA2_ADDR_H
         lda     #1
         sta     DMA2_BANK
+        bra     HddDmaCount
+HddCacheAddress
+        lda     CacheSlot
+        lsla
+        lsla
+        lsla
+        lsla
+        lsla
+        adda    #((CACHE_PAGE_BASE&$0F)*16)
+        adda    CacheIndex
+        clrb
+        std     DMA2_ADDR_H
+        lda     #(CACHE_PAGE_BASE/16)
+        sta     DMA2_BANK
 HddDmaCount
-        ldd     #$0100
+        lda     HddRunCount
+        bne     HddCountReady
+        lda     #1
+HddCountReady
+        clrb
         std     DMA2_COUNT_H
         lda     #$20
         sta     MDC_SELECT
@@ -158,7 +185,10 @@ HddDmaCount
         sta     MDC_DATA
         lda     HddLba+2
         sta     MDC_DATA
+        lda     HddRunCount
+        bne     HddParamCount
         lda     #1
+HddParamCount
         sta     MDC_DATA
         clr     MDC_DATA
         lbsr    HddWaitResult
@@ -168,12 +198,14 @@ HddDmaCount
         cmpa    #DMA_COMPLETE
         bne     HddIoBad
         clr     DMA2_MODE
+        clr     HddRunCount
         andcc   #$FE
         puls    d,x,y,u,pc
 HddTransferBad
         leas    2,s
 HddIoBad
         clr     DMA2_MODE
+        clr     HddRunCount
         orcc    #1
         puls    d,x,y,u,pc
 

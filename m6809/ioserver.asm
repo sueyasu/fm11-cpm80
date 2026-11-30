@@ -1338,6 +1338,8 @@ RawSpt          rmb     1
 RawTracks       rmb     2
 RawLength       rmb     2
 HddRaw          rmb     1
+HddRunCount     rmb     1
+CacheRunCount   rmb     1
 HddReady        rmb     1
 HddHeads        rmb     1
 HddTotalTracks  rmb     2
