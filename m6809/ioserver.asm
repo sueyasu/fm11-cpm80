@@ -1004,13 +1004,13 @@ FdcWriteCacheRun
         lda     PhysIs2HD
         bne     FcrStd
         lbsr    MiniFdcSelect
-        bcs     FcrSelectFail
+        lbcs    FcrSelectFail
         ldx     #DMA0_ADDR_H
         ldy     #MINIFDC_STATUS
         bra     FcrSetup
 FcrStd
         lbsr    StdFdcSelect
-        bcs     FcrSelectFail
+        lbcs    FcrSelectFail
         ldx     #DMA1_ADDR_H
         ldy     #STDFDC_STATUS
 FcrSetup
