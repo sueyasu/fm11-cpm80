@@ -384,6 +384,10 @@ LocalPutRectCommand
         lda     #$20
         ldb     #11
         lbra    LpcStart
+* A=command, B=parameter. Save registers below the caller's return PC.
+LocalSubCall
+        pshs    a,b,x,y
+        bra     LpcStart
 LocalPutString
         pshs    a,b,x,y
         lda     #$03
@@ -527,10 +531,9 @@ LocalKeyFetch
         beq     LkfRight
         bra     LkfOK
 LkfLegacy
-        pshs    a,b,x,y
         lda     #SUB_INKEY2
         clrb
-        lbsr    LpcStart
+        lbsr    LocalSubCall
         bcs     LkfFail
 LkfResult
         lda     >FM11_SUB_SHARED+3
@@ -597,25 +600,22 @@ LocalIRQInit
         beq     LiMode
         sta     >$FD04
 LiMode
-        pshs    a,b,x,y
         lda     #$0E
         ldb     #8
-        lbsr    LpcStart
+        lbsr    LocalSubCall
         bcs     LiFail
-        pshs    a,b,x,y
         lda     #$0F
         ldb     #12
-        lbsr    LpcStart
+        lbsr    LocalSubCall
         bcs     LiFail
         tst     >FM11_SUB_SHARED
         bne     LiFail
         inc     LocalIRQEnabled
         rts
 LiFail
-        pshs    a,b,x,y
         lda     #$0E
         ldb     #12
-        lbsr    LpcStart
+        lbsr    LocalSubCall
         rts
 
 * CWAI has already saved a full frame. Keep F masked in the return
