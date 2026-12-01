@@ -287,19 +287,17 @@ CfwLoop
         lda     CacheIndex
         inca
         sta     PhysSector
+* Keep mixed-size 2HD boot side on the original single-sector path.
         lda     PhysIs2HD
-        cmpa    #2
-        beq     CfwHddWrite
+        cmpa    #1
+        bne     CfwRun
+        lda     PhysTrack
+        ora     PhysSide
+        bne     CfwRun
         lbsr    CacheLoadSector
-        lda     PhysIs2HD
-        tsta
-        bne     CfwHD
-        lbsr    MiniFdcWriteSector
-        bra     CfwWritten
-CfwHD
         lbsr    StdFdcWriteSector
-        bra     CfwWritten
-CfwHddWrite
+        lbra    CfwWritten
+CfwRun
         lda     CacheIndex
         pshs    a
         lda     #1
@@ -310,7 +308,18 @@ CfwScan
         bhs     CfwRunReady
         inc     CacheIndex
         lda     CacheIndex
+        ldb     PhysIs2HD
+        beq     CfwScan2D
+        cmpb    #1
+        beq     CfwScan2HD
         cmpa    #CACHE_MAX_SECTORS
+        bra     CfwScanLimit
+CfwScan2D
+        cmpa    #16
+        bra     CfwScanLimit
+CfwScan2HD
+        cmpa    #26
+CfwScanLimit
         bhs     CfwRunReady
         ldx     #CacheDirtyMap
         lbsr    CacheBit
@@ -322,7 +331,14 @@ CfwRunReady
         puls    a
         sta     CacheIndex
         ldb     CacheRunCount
+        lda     PhysIs2HD
+        cmpa    #2
+        beq     CfwRunHdd
+        lbsr    FdcWriteCacheRun
+        bra     CfwRunResult
+CfwRunHdd
         lbsr    HddWriteCacheRun
+CfwRunResult
         lbcs    CfwFail
 CfwClearRun
         ldx     #CacheDirtyMap

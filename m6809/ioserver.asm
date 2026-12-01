@@ -1077,6 +1077,128 @@ SfwFailAck
         orcc    #$01
         rts
 
+
+* Write a contiguous dirty run directly from physical cache pages.
+* CacheRunCount=1..16; side-track limits enforced by CacheFlushWindow.
+* Use the existing selection/seek logic, then program DMA and wait for
+* both terminal count and controller idle before acknowledging success.
+FdcWriteCacheRun
+        lda     PhysIs2HD
+        bne     FcrStd
+        lbsr    MiniFdcSelect
+        lbcs    FcrFailMini
+        lda     MINIFDC_IRQ
+        lbsr    FcrAddress
+        sta     DMA0_ADDR_H
+        clr     DMA0_ADDR_L
+        lda     #(CACHE_PAGE_BASE/16)
+        sta     DMA0_BANK
+        lda     CacheRunCount
+        sta     DMA0_COUNT_H
+        clr     DMA0_COUNT_L
+        lda     #DMA_WRITE_MODE
+        sta     DMA0_MODE
+        lbsr    FcrCommand
+        sta     MINIFDC_STATUS
+        ldx     #DMA0_MODE
+        ldy     #MINIFDC_STATUS
+        lbsr    FcrWait
+        bcs     FcrFailMini
+        clr     DMA0_MODE
+        lda     MINIFDC_IRQ
+        andcc   #$FE
+        rts
+FcrFailMini
+        clr     DMA0_MODE
+        lda     #$D0
+        sta     MINIFDC_STATUS
+        lda     MINIFDC_IRQ
+        lbsr    MiniFdcInvalidateDrive
+        orcc    #1
+        rts
+FcrStd
+        lbsr    StdFdcSelect
+        lbcs    FcrFailStd
+        lda     STDFDC_IRQ
+        lbsr    FcrAddress
+        sta     DMA1_ADDR_H
+        clr     DMA1_ADDR_L
+        lda     #(CACHE_PAGE_BASE/16)
+        sta     DMA1_BANK
+        lda     CacheRunCount
+        sta     DMA1_COUNT_H
+        clr     DMA1_COUNT_L
+        lda     #DMA_WRITE_MODE
+        sta     DMA1_MODE
+        lbsr    FcrCommand
+        sta     STDFDC_STATUS
+        ldx     #DMA1_MODE
+        ldy     #STDFDC_STATUS
+        lbsr    FcrWait
+        bcs     FcrFailStd
+        clr     DMA1_MODE
+        lda     STDFDC_IRQ
+        andcc   #$FE
+        rts
+FcrFailStd
+        clr     DMA1_MODE
+        lda     #$D0
+        sta     STDFDC_STATUS
+        lda     STDFDC_IRQ
+        lbsr    StdFdcInvalidateDrive
+        orcc    #1
+        rts
+FcrAddress
+        lda     CacheSlot
+        lsla
+        lsla
+        lsla
+        lsla
+        lsla
+        adda    #((CACHE_PAGE_BASE&$0F)*16)
+        adda    CacheIndex
+        rts
+FcrCommand
+        lda     #FDC_CMD_WRITESEC
+        ldb     CacheRunCount
+        cmpb    #1
+        beq     FcrCmdDone
+        ora     #$10
+FcrCmdDone
+        rts
+* X=DMA mode, Y=FDC command/status. Bounded wait long enough for
+* a full revolution; do not clear DMA before controller completion.
+FcrWait
+        pshs    u
+        ldb     #8
+FcrOuter
+        ldu     #$FFFF
+FcrPoll
+        lda     ,y
+        bita    #FDC_WRITEERR
+        bne     FcrError
+        lda     ,x
+        bita    #DMA_ERROR
+        bne     FcrError
+        bita    #DMA_COMPLETE
+        beq     FcrAgain
+        lda     ,y
+        bita    #FDC_ST_BUSY
+        bne     FcrAgain
+        bita    #FDC_WRITEERR
+        bne     FcrError
+        andcc   #$FE
+        puls    u,pc
+FcrAgain
+        leau    -1,u
+        cmpu    #0
+        bne     FcrPoll
+        decb
+        bne     FcrOuter
+FcrError
+        orcc    #1
+        puls    u,pc
+
 StdFdcReadWBoot
         lbsr    StdFdcReadSector
         bcs     SrwFail
