@@ -49,29 +49,16 @@ main                orcc      #$50
                     lda       #IOSERVER_FIRSTSEC
                     sta       >STDFDC_SECTOR
                     ldx       #IOSERVER_DMA_ADDR
-                    ldy       #IOSERVER_H0_SECTORS
-
-load_ioserver_h0    lbsr      read_sector_dma_128
+                    ldd       #IOSERVER_H0_SECTORS*128
+                    lbsr      read_run
                     lbcs      boot_error
-                    leay      -1,y
-                    cmpy      #0
-                    beq       load_ioserver_h1_setup
-                    inc       >STDFDC_SECTOR
-                    bra       load_ioserver_h0
-
-load_ioserver_h1_setup
                     lda       #1
                     sta       >STDFDC_SIDE
                     sta       >STDFDC_SECTOR
-                    ldy       #IOSERVER_H1_SECTORS
-
-load_ioserver_h1    lbsr      read_sector_dma_256
+                    ldx       #IOSERVER_H0_SECTORS*128
+                    ldd       #IOSERVER_H1_SECTORS*256
+                    lbsr      read_run
                     lbcs      boot_error
-                    leay      -1,y
-                    cmpy      #0
-                    beq       load_done
-                    inc       >STDFDC_SECTOR
-                    bra       load_ioserver_h1
 
 load_done
                     clr       >DMA1_MODE
@@ -113,47 +100,16 @@ init_mmr            sta       ,x+
                     lda       #BOOT_2HD
                     jmp       IOSERVER_BASE
 
-* DMA one 128-byte special boot-track sector to physical bank 1:X.
-read_sector_dma_128
-                    clr       >DMA1_MODE
-                    tfr       x,d
-                    sta       >DMA1_ADDR_H
-                    stb       >DMA1_ADDR_L
-                    clr       >DMA1_COUNT_H
-                    lda       #BOOT_SECTOR_SIZE
-                    sta       >DMA1_COUNT_L
+* D=byte count, X=bank-relative destination. One command per side.
+read_run            clr       >DMA1_MODE
+                    stx       >DMA1_ADDR_H
+                    std       >DMA1_COUNT_H
                     lda       #DMA_READ_MODE
                     sta       >DMA1_MODE
-
-                    lda       #FDC_CMD_READSEC
+                    lda       #$90
                     sta       >STDFDC_STATUS
-                    lbsr      wait_dma
-                    bcs       read_fail
-                    leax      BOOT_SECTOR_SIZE,x
-                    andcc     #$FE
-                    rts
-
-* DMA one normal 256-byte T0/H1 sector to physical bank 1:X.
-read_sector_dma_256
-                    clr       >DMA1_MODE
-                    tfr       x,d
-                    sta       >DMA1_ADDR_H
-                    stb       >DMA1_ADDR_L
-                    lda       #$01
-                    sta       >DMA1_COUNT_H
-                    clr       >DMA1_COUNT_L
-                    lda       #DMA_READ_MODE
-                    sta       >DMA1_MODE
-
-                    lda       #FDC_CMD_READSEC
-                    sta       >STDFDC_STATUS
-                    lbsr      wait_dma
-                    bcs       read_fail
-                    leax      NORMAL_SECTOR_SIZE,x
-                    andcc     #$FE
-                    rts
-
-wait_dma            ldu       #$FFFF
+                    ldy       #8
+dma_outer           ldu       #$FFFF
 dma_wait            lda       >DMA1_MODE
                     bita      #DMA_ERROR
                     bne       dma_fail
@@ -165,19 +121,20 @@ dma_wait            lda       >DMA1_MODE
                     leau      -1,u
                     cmpu      #0
                     bne       dma_wait
-
+                    leay      -1,y
+                    bne       dma_outer
 dma_fail            clr       >DMA1_MODE
-                    orcc      #$01
+                    lda       #$D0
+                    sta       >STDFDC_STATUS
+                    orcc      #1
                     rts
-
-dma_done            clr       >DMA1_MODE
-                    lda       >STDFDC_STATUS
+dma_done            lda       >STDFDC_STATUS
                     bita      #FDC_READERR
                     bne       dma_fail
+                    bita      #1
+                    bne       dma_wait
+                    clr       >DMA1_MODE
                     andcc     #$FE
-                    rts
-
-read_fail           orcc      #$01
                     rts
 
 * DMA is disabled while a Type I command positions the physical head.

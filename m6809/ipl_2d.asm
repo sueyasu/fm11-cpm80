@@ -73,30 +73,16 @@ main                orcc      #$50
                     lda       #IOSERVER_FIRSTSEC
                     sta       >FM11_FDC_SECTOR
                     ldx       #IOSERVER_DMA_ADDR
-                    ldy       #IOSERVER_SECTORS
-
-load_ioserver       lbsr      read_sector_dma
+                    ldd       #14*256
+                    lbsr      read_run
                     lbcs      boot_error
-                    leay      -1,y
-                    cmpy      #0
-                    beq       load_done
-
-* FD1C also reports FDC completion in bit 6.  Examine only
-* the side-select latch (bit 0), or the read of sector 16 on
-* head 0 incorrectly advances to nonexistent sector 17.
-                    lda       >FM11_FDC_SIDE
-                    bita      #$01
-                    bne       load_next_sector
-                    lda       >FM11_FDC_SECTOR
-                    cmpa      #16
-                    blo       load_next_sector
                     lda       #1
                     sta       >FM11_FDC_SIDE
                     sta       >FM11_FDC_SECTOR
-                    bra       load_ioserver
-
-load_next_sector    inc       >FM11_FDC_SECTOR
-                    bra       load_ioserver
+                    ldx       #14*256
+                    ldd       #10*256
+                    lbsr      read_run
+                    lbcs      boot_error
 
 load_done
                     clr       >FM11_DMA0_MODE
@@ -138,22 +124,16 @@ init_mmr            sta       ,x+
                     clra
                     jmp       IOSERVER_BASE
 
-* DMA one 256-byte physical sector directly to DMA-bank:X and advance X.
-read_sector_dma
-                    clr       >FM11_DMA0_MODE
-                    tfr       x,d
-                    sta       >FM11_DMA0_ADDR_H
-                    stb       >FM11_DMA0_ADDR_L
-                    lda       #$01
-                    sta       >FM11_DMA0_COUNT_H
-                    clr       >FM11_DMA0_COUNT_L
+* D=byte count, X=bank-relative destination. One command per side.
+read_run            clr       >FM11_DMA0_MODE
+                    stx       >FM11_DMA0_ADDR_H
+                    std       >FM11_DMA0_COUNT_H
                     lda       #DMA_READ_MODE
                     sta       >FM11_DMA0_MODE
-
-                    lda       #FDC_READSEC
+                    lda       #$90
                     sta       >FM11_FDC_CMD
-
-                    ldu       #$FFFF
+                    ldy       #8
+dma_outer           ldu       #$FFFF
 dma_wait            lda       >FM11_DMA0_MODE
                     bita      #DMA_ERROR
                     bne       dma_fail
@@ -165,16 +145,19 @@ dma_wait            lda       >FM11_DMA0_MODE
                     leau      -1,u
                     cmpu      #0
                     bne       dma_wait
-
+                    leay      -1,y
+                    bne       dma_outer
 dma_fail            clr       >FM11_DMA0_MODE
-                    orcc      #$01
+                    lda       #$D0
+                    sta       >FM11_FDC_CMD
+                    orcc      #1
                     rts
-
-dma_done            clr       >FM11_DMA0_MODE
-                    lda       >FM11_FDC_CMD
+dma_done            lda       >FM11_FDC_CMD
                     bita      #FDC_ERRMASK
                     bne       dma_fail
-                    leax      256,x
+                    bita      #1
+                    bne       dma_wait
+                    clr       >FM11_DMA0_MODE
                     andcc     #$FE
                     rts
 
