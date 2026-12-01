@@ -1,10 +1,28 @@
 SHELL := /bin/sh
+.DEFAULT_GOAL := all
 
 ASM8080 ?= asm8080
 LWASM   ?= lwasm
 PYTHON  ?= python3
 
-BUILD       := build
+MULTI_SECTOR ?= 1
+CONSOLE_IRQ ?= $(MULTI_SECTOR)
+ifeq ($(filter $(MULTI_SECTOR),0 1),)
+$(error MULTI_SECTOR must be 0 or 1)
+endif
+ifeq ($(filter $(CONSOLE_IRQ),0 1),)
+$(error CONSOLE_IRQ must be 0 or 1)
+endif
+BUILD := build
+FD_SUFFIX :=
+ifeq ($(MULTI_SECTOR)$(CONSOLE_IRQ),00)
+BUILD := build/compat
+FD_SUFFIX := -compat
+else ifneq ($(MULTI_SECTOR)$(CONSOLE_IRQ),11)
+BUILD := build/multi$(MULTI_SECTOR)-irq$(CONSOLE_IRQ)
+FD_SUFFIX := -multi$(MULTI_SECTOR)-irq$(CONSOLE_IRQ)
+endif
+NASM_FLAGS := -DMULTI_SECTOR=$(MULTI_SECTOR) -DCONSOLE_IRQ=$(CONSOLE_IRQ)
 Z80_BUILD   := $(BUILD)/z80
 M6809_BUILD := $(BUILD)/m6809
 CPM_BUILD   := $(BUILD)/cpm22
@@ -64,27 +82,27 @@ system: $(CPM_BUILD)/system62.bin
 $(CPM_BUILD)/system62.bin: $(CPM22_CORE) $(Z80_BUILD)/bios.bin tools/mksystem.py | $(CPM_BUILD)
 	$(PYTHON) tools/mksystem.py --core $(CPM22_CORE) --bios $(Z80_BUILD)/bios.bin --output $@
 
-image: $(D88_IMAGE_2D) $(D88_IMAGE_2HD)
-image2d: $(D88_IMAGE_2D)
-image2hd: $(D88_IMAGE_2HD)
+image: image2d image2hd
+image2d: $(D88_IMAGE_2D) $(RAW_IMAGE_2D)
+image2hd: $(D88_IMAGE_2HD) $(RAW_IMAGE_2HD)
 
-$(D88_IMAGE_2D): $(M6809_BUILD)/ipl_2d.bin $(CPM_BUILD)/system62.bin $(M6809_BUILD)/ioserver.bin tools/mk2d_d88.py $(COMMAND_FILES) | $(IMAGE_BUILD)
+$(D88_IMAGE_2D) $(RAW_IMAGE_2D) &: $(M6809_BUILD)/ipl_2d.bin $(CPM_BUILD)/system62.bin $(M6809_BUILD)/ioserver.bin tools/mk2d_d88.py $(COMMAND_FILES) | $(IMAGE_BUILD)
 	$(PYTHON) tools/mk2d_d88.py \
 		--ipl $(M6809_BUILD)/ipl_2d.bin \
 		--system $(CPM_BUILD)/system62.bin \
 		--ioserver $(M6809_BUILD)/ioserver.bin \
 		--commands $(COMMANDS_DIR) \
-		--output $@ \
+		--output $(D88_IMAGE_2D) \
 		--raw-output $(RAW_IMAGE_2D) \
 		--label "FM11 CPM80"
 
-$(D88_IMAGE_2HD): $(M6809_BUILD)/ipl_2hd.bin $(CPM_BUILD)/system62.bin $(M6809_BUILD)/ioserver.bin tools/mk2hd_d88.py $(COMMAND_FILES) | $(IMAGE_BUILD)
+$(D88_IMAGE_2HD) $(RAW_IMAGE_2HD) &: $(M6809_BUILD)/ipl_2hd.bin $(CPM_BUILD)/system62.bin $(M6809_BUILD)/ioserver.bin tools/mk2hd_d88.py $(COMMAND_FILES) | $(IMAGE_BUILD)
 	$(PYTHON) tools/mk2hd_d88.py \
 		--ipl $(M6809_BUILD)/ipl_2hd.bin \
 		--system $(CPM_BUILD)/system62.bin \
 		--ioserver $(M6809_BUILD)/ioserver.bin \
 		--commands $(COMMANDS_DIR) \
-		--output $@ \
+		--output $(D88_IMAGE_2HD) \
 		--raw-output $(RAW_IMAGE_2HD) \
 		--label "FM11 CPM80 2HD"
 
@@ -119,24 +137,24 @@ $(I8086_BUILD)/system62.bin: $(CPM22_CORE) $(I8086_BUILD)/bios.bin tools/mksyste
 	$(PYTHON) tools/mksystem.py --core $(CPM22_CORE) --bios $(I8086_BUILD)/bios.bin --output $@
 
 $(I8086_BUILD)/ioserver.bin: i8086/ioserver.asm $(wildcard i8086/*.inc) Makefile | $(I8086_BUILD)
-	$(NASM) -f bin -o $@ $<
+	$(NASM) $(NASM_FLAGS) -f bin -o $@ $<
 	$(PYTHON) tools/check_binary.py $@ --max-size 0x1800 --name "8088 I/O server"
 
 $(I8086_BUILD)/ipl_%.bin: i8086/ipl_%.asm i8086/memory.inc Makefile | $(I8086_BUILD)
-	$(NASM) -f bin -o $@ $<
+	$(NASM) $(NASM_FLAGS) -f bin -o $@ $<
 	$(PYTHON) tools/check_binary.py $@ --max-size 0x200 --name "8088 IPL"
 
-image8088-2d: $(IMAGE_BUILD)/fm11-cpm80-8088-2d.d88
-$(IMAGE_BUILD)/fm11-cpm80-8088-2d.d88: $(I8086_BUILD)/ipl_2d.bin $(I8086_BUILD)/system62.bin $(I8086_BUILD)/ioserver.bin tools/mk2d_d88.py $(COMMAND_FILES) | $(IMAGE_BUILD)
-	$(PYTHON) tools/mk2d_d88.py --ipl $(I8086_BUILD)/ipl_2d.bin --system $(I8086_BUILD)/system62.bin --ioserver $(I8086_BUILD)/ioserver.bin --commands $(COMMANDS_DIR) --output $@ --raw-output $(IMAGE_BUILD)/fm11-cpm80-8088-2d.raw --label "FM11 CPM80 8088"
+image8088-2d: $(IMAGE_BUILD)/fm11-cpm80-8088-2d$(FD_SUFFIX).d88 $(IMAGE_BUILD)/fm11-cpm80-8088-2d$(FD_SUFFIX).raw
+$(IMAGE_BUILD)/fm11-cpm80-8088-2d$(FD_SUFFIX).d88 $(IMAGE_BUILD)/fm11-cpm80-8088-2d$(FD_SUFFIX).raw &: $(I8086_BUILD)/ipl_2d.bin $(I8086_BUILD)/system62.bin $(I8086_BUILD)/ioserver.bin tools/mk2d_d88.py $(COMMAND_FILES) | $(IMAGE_BUILD)
+	$(PYTHON) tools/mk2d_d88.py --ipl $(I8086_BUILD)/ipl_2d.bin --system $(I8086_BUILD)/system62.bin --ioserver $(I8086_BUILD)/ioserver.bin --commands $(COMMANDS_DIR) --output $(IMAGE_BUILD)/fm11-cpm80-8088-2d$(FD_SUFFIX).d88 --raw-output $(IMAGE_BUILD)/fm11-cpm80-8088-2d$(FD_SUFFIX).raw --label "FM11 CPM80 8088"
 
-image8088-2hd: $(IMAGE_BUILD)/fm11-cpm80-8088-2hd.d88
-$(IMAGE_BUILD)/fm11-cpm80-8088-2hd.d88: $(I8086_BUILD)/ipl_2hd.bin $(I8086_BUILD)/system62.bin $(I8086_BUILD)/ioserver.bin tools/mk2hd_d88.py $(COMMAND_FILES) | $(IMAGE_BUILD)
-	$(PYTHON) tools/mk2hd_d88.py --ipl $(I8086_BUILD)/ipl_2hd.bin --system $(I8086_BUILD)/system62.bin --ioserver $(I8086_BUILD)/ioserver.bin --commands $(COMMANDS_DIR) --output $@ --raw-output $(IMAGE_BUILD)/fm11-cpm80-8088-2hd.raw --label "FM11 CPM80 8088"
+image8088-2hd: $(IMAGE_BUILD)/fm11-cpm80-8088-2hd$(FD_SUFFIX).d88 $(IMAGE_BUILD)/fm11-cpm80-8088-2hd$(FD_SUFFIX).raw
+$(IMAGE_BUILD)/fm11-cpm80-8088-2hd$(FD_SUFFIX).d88 $(IMAGE_BUILD)/fm11-cpm80-8088-2hd$(FD_SUFFIX).raw &: $(I8086_BUILD)/ipl_2hd.bin $(I8086_BUILD)/system62.bin $(I8086_BUILD)/ioserver.bin tools/mk2hd_d88.py $(COMMAND_FILES) | $(IMAGE_BUILD)
+	$(PYTHON) tools/mk2hd_d88.py --ipl $(I8086_BUILD)/ipl_2hd.bin --system $(I8086_BUILD)/system62.bin --ioserver $(I8086_BUILD)/ioserver.bin --commands $(COMMANDS_DIR) --output $(IMAGE_BUILD)/fm11-cpm80-8088-2hd$(FD_SUFFIX).d88 --raw-output $(IMAGE_BUILD)/fm11-cpm80-8088-2hd$(FD_SUFFIX).raw --label "FM11 CPM80 8088"
 
 .PHONY: test-cache-api
 test-cache-api: bios bios8088
-	$(PYTHON) tests/check_cache_api.py
+	$(PYTHON) tests/check_cache_api.py $(Z80_BUILD)/bios.bin $(I8086_BUILD)/bios.bin
 
 # NEC V20 8080 emulation mode; no optional Z80 card required.
 V20_BUILD := $(BUILD)/v20
@@ -160,13 +178,13 @@ $(V20_BUILD)/system62.bin: $(CPM22_CORE) $(V20_BUILD)/bios.bin tools/mksystem.py
 	$(PYTHON) tools/mksystem.py --core $(CPM22_CORE) --bios $(V20_BUILD)/bios.bin --output $@
 
 $(V20_BUILD)/ioserver.bin: i8086/ioserver.asm $(wildcard i8086/*.inc) Makefile | $(V20_BUILD)
-	$(NASM) -DFM11_V20=1 -f bin -o $@ $<
+	$(NASM) $(NASM_FLAGS) -DFM11_V20=1 -f bin -o $@ $<
 	$(PYTHON) tools/check_binary.py $@ --max-size 0x1800 --name "V20 native I/O server"
 
-V20_D88_2D := $(IMAGE_BUILD)/fm11-cpm80-v20-2d.d88
-V20_RAW_2D := $(IMAGE_BUILD)/fm11-cpm80-v20-2d.raw
-V20_D88_2HD := $(IMAGE_BUILD)/fm11-cpm80-v20-2hd.d88
-V20_RAW_2HD := $(IMAGE_BUILD)/fm11-cpm80-v20-2hd.raw
+V20_D88_2D := $(IMAGE_BUILD)/fm11-cpm80-v20-2d$(FD_SUFFIX).d88
+V20_RAW_2D := $(IMAGE_BUILD)/fm11-cpm80-v20-2d$(FD_SUFFIX).raw
+V20_D88_2HD := $(IMAGE_BUILD)/fm11-cpm80-v20-2hd$(FD_SUFFIX).d88
+V20_RAW_2HD := $(IMAGE_BUILD)/fm11-cpm80-v20-2hd$(FD_SUFFIX).raw
 
 imagev20-2d: $(V20_D88_2D) $(V20_RAW_2D)
 $(V20_D88_2D) $(V20_RAW_2D) &: $(I8086_BUILD)/ipl_2d.bin $(V20_BUILD)/system62.bin $(V20_BUILD)/ioserver.bin tools/mk2d_d88.py $(COMMAND_FILES) | $(IMAGE_BUILD)
@@ -178,7 +196,7 @@ $(V20_D88_2HD) $(V20_RAW_2HD) &: $(I8086_BUILD)/ipl_2hd.bin $(V20_BUILD)/system6
 
 test-v20: imagev20
 	$(PYTHON) tests/check_cache_api.py $(V20_BUILD)/bios.bin
-	$(PYTHON) tests/check_v20.py $(V20_BUILD) $(I8086_BUILD) $(IMAGE_BUILD)
+	$(PYTHON) tests/check_v20.py $(V20_BUILD) $(I8086_BUILD) $(IMAGE_BUILD) --suffix="$(FD_SUFFIX)"
 
 # Data-only HDD image (never overwrites an existing image).
 HDD_MODEL ?= m2233b
@@ -211,7 +229,7 @@ HDD_V20_IMAGE ?= $(IMAGE_BUILD)/fm11-cpm80-v20-hdd.img
 .PHONY: image8088-hdd imagev20-hdd hdd-ipl test-hdd-boot
 hdd-ipl: $(HDD_IPL)
 $(HDD_IPL): i8086/ipl_hdd.asm i8086/hdd_boot_io.inc i8086/memory.inc Makefile | $(I8086_BUILD)
-	$(NASM) -f bin -o $@ $<
+	$(NASM) $(NASM_FLAGS) -f bin -o $@ $<
 	$(PYTHON) tools/check_binary.py $@ --max-size 0x200 --name "HDD IPL"
 image8088-hdd: hdd-ipl $(I8086_BUILD)/system62.bin $(I8086_BUILD)/ioserver.bin
 	$(PYTHON) tools/mk_hdd_boot.py --model $(HDD_MODEL) --ipl $(HDD_IPL) --server $(I8086_BUILD)/ioserver.bin --system $(I8086_BUILD)/system62.bin --commands $(COMMANDS_DIR) $(HDD_8088_IMAGE)
@@ -263,3 +281,13 @@ $(FORMAT_BUILD)/FORMAT.COM: command/FORMAT.ASM $(FORMAT_BUILD)/ipls.asm Makefile
 format: $(FORMAT_BUILD)/FORMAT.COM
 test-format: format
 	$(PYTHON) tests/check_format.py $(FORMAT_BUILD)/FORMAT.COM $(FORMAT_IPLS)
+
+# Compatibility profile: 6809 code is unchanged; native x86 uses single-sector
+# DMA and INKEY2 polling. FORMAT.COM is built from matching IPLs.
+.PHONY: image-compat test-variants
+image-compat:
+	$(MAKE) MULTI_SECTOR=0 CONSOLE_IRQ=0 image image8088 imagev20 format
+
+test-variants:
+	$(MAKE) MULTI_SECTOR=1 CONSOLE_IRQ=1 test-cache-api test-v20 test-raw-api test-format test-hdd-boot test-hdd-6809
+	$(MAKE) MULTI_SECTOR=0 CONSOLE_IRQ=0 test-cache-api test-v20 test-raw-api test-format test-hdd-boot test-hdd-6809
