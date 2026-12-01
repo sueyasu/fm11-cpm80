@@ -156,9 +156,7 @@ ServiceRead
         lbcs    ServiceBad
         lbsr    CopyReadHalfToDma
         lbcs    ServiceBad
-        lda     #MBSTAT_OK
-        sta     MBOX_STATUS
-        lbra    ServiceDone
+        lbra    ServiceCacheOK
 
 ServiceWrite
         lbsr    ValidateDiskRequest
@@ -270,8 +268,7 @@ SliReady
         lda     LocalKeyChar
         sta     MBOX_DATA
         clr     LocalKeyValid
-        lda     #MBSTAT_OK
-        sta     MBOX_STATUS
+        clr     MBOX_STATUS
 
 ServiceDone
         clr     MBOX_CMD
@@ -405,7 +402,6 @@ LpcWaitReady
         lda     >CPUCTL
         bpl     LpcHalt
         leax    -1,x
-        cmpx    #0
         bne     LpcWaitReady
         lbra    LpcFail
 LpcHalt
@@ -416,7 +412,6 @@ LpcWaitHalt
         lda     >CPUCTL
         bmi     LpcInstall
         leax    -1,x
-        cmpx    #0
         bne     LpcWaitHalt
         clr     >CPUCTL
         lbra    LpcFail
@@ -426,6 +421,10 @@ LpcInstall
         ldd     ,s
         sta     >FM11_SUB_SHARED+2
         stb     >FM11_SUB_SHARED+3
+        cmpa    #SUB_INKEY2
+        bne     LpcNotInkey
+        clr     >FM11_SUB_SHARED+4
+LpcNotInkey
         cmpa    #$20
         beq     LpcRectPayload
         cmpa    #$03
@@ -458,7 +457,6 @@ LpcWaitDone
         lda     >CPUCTL
         bpl     LpcDone
         leax    -1,x
-        cmpx    #0
         bne     LpcWaitDone
 LpcFail
         leas    4,s
@@ -530,43 +528,15 @@ LocalKeyFetch
         lbeq    LkfLeft
         cmpa    #$1C
         lbeq    LkfRight
-        andcc   #$FE
-        puls    b,x,pc
+        lbra    LkfOK
 LkfLegacy
-        ldx     #SUB_WAIT_MAX
-LkfWaitReady
-        lda     >CPUCTL
-        bpl     LkfHalt
-        leax    -1,x
-        cmpx    #0
-        bne     LkfWaitReady
-        lbra    LkfFail
-LkfHalt
-        lda     #SUB_HALT
-        sta     >CPUCTL
-        ldx     #SUB_WAIT_MAX
-LkfWaitHalt
-        lda     >CPUCTL
-        bmi     LkfInstall
-        leax    -1,x
-        cmpx    #0
-        bne     LkfWaitHalt
-        clr     >CPUCTL
-        bra     LkfFail
-LkfInstall
-        clr     >FM11_SUB_SHARED
-        clr     >FM11_SUB_SHARED+1
+        pshs    a,b,x,y
         lda     #SUB_INKEY2
-        sta     >FM11_SUB_SHARED+2
-        clr     >FM11_SUB_SHARED+3
-        clr     >FM11_SUB_SHARED+4
-        clr     >CPUCTL
-        ldx     #SUB_WAIT_MAX
-LkfWaitDone
-        lda     >CPUCTL
-        bpl     LkfResult
+        clrb
+        lbsr    LpcStart
+        bcs     LkfFail
+LkfResult
         leax    -1,x
-        cmpx    #0
         bne     LkfWaitDone
         bra     LkfFail
 LkfResult
@@ -588,8 +558,7 @@ LkfResult
         bra     LkfNoKey
 LkfDelete
         lda     #$7F
-        andcc   #$FE
-        puls    b,x,pc
+        bra     LkfOK
 LkfUp
         ldb     #'A
         bra     LkfCursor
@@ -608,14 +577,13 @@ LkfCursor
         lda     #2
         sta     LocalKeySeqCount
         lda     #$1B
-        andcc   #$FE
-        puls    b,x,pc
+        bra     LkfOK
 LkfAscii
         lda     >FM11_SUB_SHARED+4
-        andcc   #$FE
-        puls    b,x,pc
+        bra     LkfOK
 LkfNoKey
         clra
+LkfOK
         andcc   #$FE
         puls    b,x,pc
 LkfFail
@@ -660,14 +628,10 @@ LiFail
 * CWAI has already saved a full frame. Keep F masked in the return
 * frame so only the blocking CONIN path accepts native FIRQ.
 LocalIRQHandler
-        pshs    d,x
         lbsr    LocalIRQCollect
-        puls    d,x
-        pshs    a
-        lda     1,s
+        lda     ,s
         ora     #$40
-        sta     1,s
-        puls    a
+        sta     ,s
         rti
 
 * Read-to-clear FD04, then stable event bytes, then write ACK.
@@ -883,10 +847,8 @@ MftWait
         bita    #FDC_ST_BUSY
         beq     MftDone
         leax    -1,x
-        cmpx    #0
         bne     MftWait
         leay    -1,y
-        cmpy    #0
         bne     MftRetry
         bra     MftFail
 MftDone
@@ -1011,10 +973,8 @@ SftWait
         bita    #FDC_ST_BUSY
         beq     SftDone
         leax    -1,x
-        cmpx    #0
         bne     SftWait
         leay    -1,y
-        cmpy    #0
         bne     SftRetry
         bra     SftFail
 SftDone
