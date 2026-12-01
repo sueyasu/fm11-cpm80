@@ -3,6 +3,12 @@
 cpu 8086
 bits 16
 org 0
+%ifndef MULTI_SECTOR
+%define MULTI_SECTOR 1
+%endif
+%ifndef CONSOLE_IRQ
+%define CONSOLE_IRQ 1
+%endif
 %include "i8086/memory.inc"
 %include "i8086/mailbox.inc"
 
@@ -35,7 +41,9 @@ server_cold_init:
     rep stosb
     mov byte [es:MBOX_CMD],0
     mov byte [es:MBOX_STATUS],0
+%if CONSOLE_IRQ
     call local_irq_init
+%endif
     clc
 .done:
     ret
@@ -207,6 +215,7 @@ reload_system:
 .bad:
     ret
 .run:
+%if MULTI_SECTOR
     mov [fdc_run],cl
     mov al,[boot_drive]
     mov ah,0x44
@@ -215,6 +224,28 @@ reload_system:
     call fdc2d_transfer
     mov byte [fdc_run],0
     ret
+%else
+    ; CHS stays on one side; each DMA transaction transfers 256 bytes.
+    push bp
+    mov bp,cx
+    mov cx,0x0101
+    mov byte [fdc_run],1
+    mov byte [fdc_raw],0
+.single:
+    mov al,[boot_drive]
+    mov ah,0x44
+    call fdc2d_transfer
+    jc .single_done
+    add word [fdc_run_addr],256
+    inc cl
+    dec bp
+    jnz .single
+    clc
+.single_done:
+    mov byte [fdc_run],0
+    pop bp
+    ret
+%endif
 
 ; HDD system payload follows the resident server slot in cylinder 0.
 ; CX=26 cold / 22 warm. CACHE_RESET has invalidated geometry on WBOOT.
