@@ -344,12 +344,16 @@ cache_disk_run:
     mov dx,32
     cmp byte [cur_disk],8
     je .scan
+%if MULTI_SECTOR
     mov dx,16
     cmp byte [cur_disk],4
     jb .scan
     cmp word [cur_track],0
     je .scanned
     mov dx,26
+%else
+    jmp .scanned
+%endif
 .scan:
     cmp bp,16
     jae .scanned
