@@ -70,6 +70,14 @@ cp build/format/FORMAT.COM external/commands/
 make image image8088 imagev20
 ```
 
+For the compatibility profile, run
+`make MULTI_SECTOR=0 CONSOLE_IRQ=0 format test-format` and use
+`build/compat/format/FORMAT.COM`. The 8088/V20 server splits RAW runs
+into individual DMA commands; the formatter ABI and 6809 IPLs
+are unchanged. Copy the matching FORMAT.COM into external/commands
+before building the corresponding images. Do not mix normal and compat
+IPL templates when installing bootable media with /S.
+
 The explicit format target requires lwasm and NASM to build all six
 IPL templates. The default image build tool requirements are unchanged.
 Copying FORMAT.COM into external/commands includes it in subsequently
