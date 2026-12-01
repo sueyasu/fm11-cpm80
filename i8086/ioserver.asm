@@ -185,33 +185,34 @@ reload_system:
     jne .floppy
     jmp reload_hdd_system
 .floppy:
-    mov di,0xdc00
-    mov word [load_position],0x0101
-    mov byte [load_head],0
-.next:
+    mov word [fdc_run_addr],0xdc00
+    mov byte [fdc_run_bank],CPM_SEG/0x1000
+    cmp byte [boot_drive],4
+    jae .last
     push cx
-    mov al,[boot_drive]
-    mov cx,[load_position]
-    mov dh,[load_head]
-    call fdc2d_read
+    mov cl,16
+    xor dh,dh
+    call .run
     pop cx
     jc .bad
-    push cx
-    mov si,fdc2d_buffer
-    mov cx,128
-    rep movsw
-    pop cx
-    inc byte [load_position]
-    cmp byte [boot_drive],4
-    jae .advance_hd
-    cmp byte [load_position],17
-    jb .advance_hd
-    mov byte [load_position],1
-    inc byte [load_head]
-.advance_hd:
-    loop .next
-    clc
+    sub cx,16
+    mov word [fdc_run_addr],0xec00
+    mov dh,1
+    jmp short .issue
+.last:
+    xor dh,dh
+.issue:
+    call .run
 .bad:
+    ret
+.run:
+    mov [fdc_run],cl
+    mov al,[boot_drive]
+    mov ah,0x44
+    mov cx,0x0101
+    mov byte [fdc_raw],0
+    call fdc2d_transfer
+    mov byte [fdc_run],0
     ret
 
 ; HDD system payload follows the resident server slot in cylinder 0.

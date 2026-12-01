@@ -801,17 +801,6 @@ MiniDmaSetupPrivate
         clr     DMA0_COUNT_L
         rts
 
-MiniDmaSetupBank0
-        clr     DMA0_MODE
-        clr     DMA0_BANK
-        tfr     x,d
-        sta     DMA0_ADDR_H
-        stb     DMA0_ADDR_L
-        lda     #$01
-        sta     DMA0_COUNT_H
-        clr     DMA0_COUNT_L
-        rts
-
 MiniFdcReadArmed
         lda     #DMA_READ_MODE
         sta     DMA0_MODE
@@ -853,14 +842,6 @@ MiniFdcReadSector
         lda     MINIFDC_IRQ
         ldx     #PhysBuf
         lbsr    MiniDmaSetupPrivate
-        bra     MiniFdcReadArmed
-
-MiniFdcReadWBoot
-        lbsr    MiniFdcSelect
-        lbcs    MfrFailAck
-        lda     MINIFDC_IRQ
-        ldx     WBootDest
-        lbsr    MiniDmaSetupBank0
         bra     MiniFdcReadArmed
 
 StdFdcSelect
@@ -1055,12 +1036,13 @@ FcrAddr
 FcrIssue
         sta     ,y
         lbsr    FcrWait
-        clr     ,x
         bcs     FcrAbort
+        clr     ,x
         lda     7,y
         andcc   #$FE
         rts
 FcrAbort
+        clr     ,x
         lda     #$D0
         sta     ,y
         lda     7,y
@@ -1075,8 +1057,8 @@ FcrSelectFail
         rts
 * Wait for both terminal count and FDC idle.
 FcrWait
-        ldb     #8
         pshs    u
+        ldb     #8
 FcrOuter
         ldu     #$FFFF
 FcrPoll
@@ -1087,11 +1069,7 @@ FcrPoll
         bita    #DMA_ERROR
         bne     FcrError
         bita    #DMA_COMPLETE
-        beq     FcrAgain
-        lda     ,y
-        bita    #FDC_ST_BUSY+FDC_WRITEERR
-        beq     FcrSuccess
-FcrAgain
+        bne     FcrFinish
         leau    -1,u
         cmpu    #0
         bne     FcrPoll
@@ -1100,13 +1078,23 @@ FcrAgain
 FcrError
         orcc    #1
         puls    u,pc
+* DE is read-to-clear: do not return to the DMA polling loop.
+FcrFinish
+        ldu     #$FFFF
+FcrIdle
+        lda     ,y
+        bita    #FDC_WRITEERR
+        bne     FcrError
+        bita    #FDC_ST_BUSY
+        beq     FcrSuccess
+        leau    -1,u
+        cmpu    #0
+        bne     FcrIdle
+        bra     FcrError
 FcrSuccess
         andcc   #$FE
         puls    u,pc
 
-StdFdcReadWBoot
-        lbsr    StdFdcReadSector
-        bcs     SrwFail
 SrwCopy
         ldd     WBootDest
         std     MBOX_DMA_H
@@ -1120,39 +1108,6 @@ SrwCopy
         sta     PhysHalf
         lbsr    CopyReadHalfToDma
 SrwFail
-        rts
-
-BootReadWBoot
-        lda     PhysIs2HD
-        cmpa    #2
-        lbeq    HddReadWBoot
-        tsta
-        bne     Brw2HD
-        lbra    MiniFdcReadWBoot
-Brw2HD
-        lbra    StdFdcReadWBoot
-
-AdvanceSystemSector
-        inc     PhysSector
-        lda     PhysIs2HD
-        cmpa    #2
-        lbeq    HddAdvanceBoot
-        tsta
-        beq     Ass2D
-        lda     PhysSector
-        cmpa    #27
-        blo     AssDone
-        bra     AssWrap
-Ass2D
-        lda     PhysSector
-        cmpa    #17
-        blo     AssDone
-AssWrap
-        lda     #1
-        sta     PhysSector
-        lda     #1
-        sta     PhysSide
-AssDone
         rts
 
 InitBootSystemRead
@@ -1184,48 +1139,81 @@ InitBootFail
         rts
 
 ColdBootLoadSystem
-        lbsr    InitBootSystemRead
-        bcs     CblFail
         ldu     #CPM_SYSTEM_SECTORS
-CblSector
-        lbsr    BootReadWBoot
-        bcs     CblFail
+        bra     ReloadSystem
+WarmBootReload
+        ldu     #CPM_WBOOT_SECTORS
+ReloadSystem
+        lbsr    InitBootSystemRead
+        bcs     ReloadFail
+        lda     PhysIs2HD
+        cmpa    #2
+        beq     ReloadHdd
+        tsta
+        bne     ReloadFloppy
+* 2D first side is always 16 sectors; remaining 6/10 on head 1.
+        lda     #16
+        sta     CacheRunCount
+        lbsr    FdcBootRun
+        bcs     ReloadFail
+        leau    -16,u
+        lda     #1
+        sta     PhysSide
+        ldd     #CPM_SYSTEM_DEST+$1000
+        std     WBootDest
+ReloadFloppy
+        tfr     u,d
+        stb     CacheRunCount
+        lbra    FdcBootRun
+ReloadHdd
+        lbsr    HddReadWBoot
+        bcs     ReloadFail
         ldx     WBootDest
         leax    256,x
         stx     WBootDest
         leau    -1,u
         cmpu    #0
-        beq     CblDone
-        lbsr    AdvanceSystemSector
-        bra     CblSector
-CblDone
+        beq     ReloadDone
+        inc     PhysSector
+        lbsr    HddAdvanceBoot
+        bra     ReloadHdd
+ReloadDone
         andcc   #$FE
         rts
-CblFail
-        orcc    #$01
+ReloadFail
+        orcc    #1
         rts
 
-WarmBootReload
-        lbsr    InitBootSystemRead
-        bcs     WbrFail
-        ldu     #CPM_WBOOT_SECTORS
-WbrSector
-        lbsr    BootReadWBoot
-        bcs     WbrFail
-        ldx     WBootDest
-        leax    256,x
-        stx     WBootDest
-        leau    -1,u
-        cmpu    #0
-        beq     WbrDone
-        lbsr    AdvanceSystemSector
-        bra     WbrSector
-WbrDone
-        andcc   #$FE
-        rts
-WbrFail
-        orcc    #$01
-        rts
+* Direct DMA to bank zero, no mapping or bounce copy.
+FdcBootRun
+        lda     PhysIs2HD
+        bne     FbrStd
+        lbsr    MiniFdcSelect
+        bcs     ReloadFail
+        ldx     #DMA0_ADDR_H
+        ldy     #MINIFDC_STATUS
+        bra     FbrSetup
+FbrStd
+        lbsr    StdFdcSelect
+        bcs     ReloadFail
+        ldx     #DMA1_ADDR_H
+        ldy     #STDFDC_STATUS
+FbrSetup
+        lda     7,y
+        ldd     WBootDest
+        std     ,x
+        lda     CacheRunCount
+        clrb
+        std     2,x
+        ldb     PhysIs2HD
+        ldx     #DMA0_BANK
+        clr     b,x
+        ldx     #DMA0_MODE
+        abx
+        lda     #DMA_READ_MODE
+        sta     ,x
+        lda     #$90
+        lbra    FcrIssue
 
 MapZ80DmaWindow
         lda     MMR_PAGE_C
