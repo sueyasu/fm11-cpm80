@@ -310,14 +310,15 @@ SYSHDD  LXI H,0
         MVI A,27
         STA SECNO
         JMP GEOMETRY
-READIMAGE MVI A,8
+READIMAGE CALL RUNCOUNT
+        MVI A,8
         CALL PHYS
         ORA A
         JNZ FAIL
         LXI H,BUFFER
         XCHG
         LHLD IMGPTR
-        CALL GETCOUNT
+        CALL GETRUN
 RILP    LDAX D
         MOV M,A
         INX D
@@ -327,10 +328,10 @@ RILP    LDAX D
         ORA C
         JNZ RILP
         SHLD IMGPTR
-        CALL DECSIZE
+        CALL RUNADV
         RZ
-        CALL ADVANCE
         JMP READIMAGE
+
 INSTALL CALL SELECTIPL
         SHLD IMGPTR
         LXI H,0
@@ -367,9 +368,10 @@ IPLMEDIA LDA TARGET
         RC
         DAD D
         RET
-WRITEIMAGE LHLD IMGPTR
+WRITEIMAGE CALL RUNCOUNT
+        LHLD IMGPTR
         LXI D,BUFFER
-        CALL GETCOUNT
+        CALL GETRUN
 WILP    MOV A,M
         STAX D
         INX D
@@ -378,12 +380,108 @@ WILP    MOV A,M
         MOV A,B
         ORA C
         JNZ WILP
+        MVI A,9
+        CALL PHYS
+        ORA A
+        JNZ FAIL
+        LXI H,BUFFER
+        CALL GETRUN
+        MVI D,0
+        CALL FILL
+        MVI A,8
+        CALL PHYS
+        ORA A
+        JNZ FAIL
+        LHLD IMGPTR
+        LXI D,BUFFER
+        CALL GETRUN
+WVRUN   LDAX D
+        CMP M
+        JNZ FAIL
+        INX H
+        INX D
+        DCX B
+        MOV A,B
+        ORA C
+        JNZ WVRUN
         SHLD IMGPTR
-        CALL WRITEVERIFY
-        CALL DECSIZE
+        CALL RUNADV
         RZ
-        CALL ADVANCE
         JMP WRITEIMAGE
+; Compute run within remaining image and current side-track.
+; HDD retains one-sector API. RUNEXTRA is the high mailbox byte.
+RUNCOUNT XRA A
+        STA RUNEXTRA
+        LHLD SIZE
+        SHLD RUNBYTES
+        LDA IODRV
+        CPI 8
+        RZ
+        LDA SECNO
+        MOV B,A
+        LDA SPT
+        SUB B
+        MOV B,A
+        LXI H,0
+        XCHG
+        LHLD SIZE
+        XCHG
+        LHLD RUNBYTES
+RCLOOP  MOV A,B
+        ORA A
+        RZ
+        DAD D
+        PUSH H
+        XCHG
+        LHLD REMAIN
+        MOV A,L
+        SUB E
+        MOV A,H
+        SBB D
+        POP H
+        RC
+        SHLD RUNBYTES
+        LDA RUNEXTRA
+        INR A
+        STA RUNEXTRA
+        DCR B
+        ; DE was clobbered by comparison; reload sector size.
+        XCHG
+        LHLD SIZE
+        XCHG
+        LHLD RUNBYTES
+        JMP RCLOOP
+GETRUN  PUSH H
+        LHLD RUNBYTES
+        MOV B,H
+        MOV C,L
+        POP H
+        RET
+RUNADV  LHLD RUNBYTES
+        XCHG
+        LHLD REMAIN
+        MOV A,L
+        SUB E
+        MOV L,A
+        MOV A,H
+        SBB D
+        MOV H,A
+        JC FAIL
+        SHLD REMAIN
+        ORA L
+        JZ RUNDONE
+        LDA RUNEXTRA
+        LXI H,SECNO
+        ADD M
+        MOV M,A
+        CALL ADVANCE
+        MVI A,1
+        ORA A
+RUNDONE PUSH PSW
+        XRA A
+        STA RUNEXTRA
+        POP PSW
+        RET
 GETCOUNT PUSH H
         LHLD SIZE
         MOV B,H
@@ -474,7 +572,7 @@ PHYS    PUSH PSW
         STA 0FBFAH
         MOV A,L
         STA 0FBFBH
-        XRA A
+        LDA RUNEXTRA
         STA 0FBFCH
         LDA SECNO
         STA 0FBFDH
@@ -676,4 +774,6 @@ TGTHEAD DB 0
 SPT DB 0
 NVAL DB 0
 SECNO DB 0
+RUNEXTRA DB 0
+RUNBYTES DW 0
 ; Six padded 512-byte IPL assets emitted by tools/mk_format_ipls.py.

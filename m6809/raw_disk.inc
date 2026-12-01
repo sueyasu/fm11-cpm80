@@ -76,35 +76,24 @@ RawStartRead
         lda     #DMA_READ_MODE
 RawStart
         sta     ,u
+        lda     MBOX_SECTOR_H
+        beq     RawIssue
+        cmpb    #$F0
+        beq     RawIssue
+        orb     #$10
+RawIssue
         stb     ,y
-        ldx     #$FFFF
-RawPoll
-        lda     ,u
-        bita    #DMA_ERROR
-        bne     RawFdcBad
-        bita    #DMA_COMPLETE
-        bne     RawFdcComplete
-        lda     ,y
-        bita    #FDC_ST_RNF+FDC_ST_NOTRDY
-        bne     RawFdcBad
-        leax    -1,x
-        bne     RawPoll
-        bra     RawFdcBad
+        tfr     u,x
+        lbsr    FcrWait
+        bcs     RawFdcBad
+        bra     RawFdcComplete
 RawFdcComplete
-        lda     RawOp
-        cmpa    #MBCMD_RAW_READ
-        bne     RawCheckWrite
-        lda     ,y
-        bita    #FDC_READERR
-        bra     RawCheckStatus
-RawCheckWrite
-        lda     ,y
-        bita    #FDC_WRITEERR
-RawCheckStatus
-        bne     RawFdcBad
         andcc   #$FE
         bra     RawFdcExit
 RawFdcBad
+        clr     ,u
+        lda     #$D0
+        sta     ,y
         orcc    #1
         * A failed command leaves the physical position uncertain.
         * Preserve success/failure carry while invalidating positions.
@@ -210,13 +199,33 @@ RawFormatLen
         lbra     RawDecodeOk
 RawSector
         ldd     MBOX_SECTOR_H
-        tsta
-        lbne     RawBad
         tstb
         lbeq     RawBad
         cmpb    RawSpt
         lbhi     RawBad
         stb     PhysSector
+* High byte is additional sector count (zero retains old ABI).
+        tsta
+        beq     RawDecodeOk
+        ldb     PhysIs2HD
+        cmpb    #2
+        lbeq    RawBad
+        lda     MBOX_SECTOR_H
+        adda    PhysSector
+        lbcs    RawBad
+        cmpa    RawSpt
+        lbhi    RawBad
+        lda     MBOX_SECTOR_H
+        inca
+        ldb     RawN
+        bne     RawRun256
+        ldb     #128
+        mul
+        bra     RawRunStore
+RawRun256
+        clrb
+RawRunStore
+        std     RawLength
 RawDecodeOk
         andcc   #$FE
         rts

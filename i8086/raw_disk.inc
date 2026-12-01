@@ -70,6 +70,12 @@ raw_service:
     jne .issue
     mov byte [raw_fdc_command],0xf0
 .issue:
+    cmp byte [raw_op],MBCMD_RAW_FORMAT
+    je .single_command
+    cmp byte [es:MBOX_SECTOR],0
+    je .single_command
+    or byte [raw_fdc_command],0x10
+.single_command:
     mov byte [fdc_raw],1
     call fdc2d_transfer
     mov byte [fdc_raw],0
@@ -168,10 +174,6 @@ raw_decode:
 .sector:
     mov ax,[es:MBOX_SECTOR]
     xchg al,ah
-    cmp ah,0
-    je .raw_skip12
-    jmp .bad
-.raw_skip12:
     cmp al,1
     jae .raw_skip13
     jmp .bad
@@ -180,9 +182,26 @@ raw_decode:
     jbe .raw_skip14
     jmp .bad
 .raw_skip14:
+    ; AH=additional sectors, AL=first sector.
+    mov cl,ah
+    xor ah,ah
     dec ax
     shl ax,1
     mov [cur_sector],ax
+    or cl,cl
+    jz .ok
+    cmp byte [cur_disk],8
+    je .bad
+    mov al,[es:MBOX_SECTOR+1]
+    add al,cl
+    jc .bad
+    cmp al,[raw_spt]
+    ja .bad
+    xor ax,ax
+    mov al,cl
+    inc ax
+    mul word [raw_length]
+    mov [raw_length],ax
 .ok:
     clc
     ret

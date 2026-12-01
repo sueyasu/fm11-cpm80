@@ -15,14 +15,14 @@ disk activity. It is not a standard CP/M 2.2 interface.
 |---|---|
 | FBF8 | drive 0..8 |
 | FBFA-FBFB | 16-bit side-track, big-endian (FDD cylinder*2+head) |
-| FBFC-FBFD | 16-bit physical sector, big-endian, **1-based** |
+| FBFC-FBFD | high byte = additional sectors (FDD READ/WRITE only), low byte = **1-based** physical sector |
 | FBFE-FBFF | 16-bit guest buffer address, big-endian |
 
 | A | Operation | Details |
 |---|---|---|
 | 07h | GET_GEOMETRY | input drive and side-track; output TRACK=total side-tracks, SECTOR_H=physical sectors/side-track, SECTOR_L=N (0=128,1=256 bytes), DATA=heads |
-| 08h | PHYS_READ | read one complete physical sector |
-| 09h | PHYS_WRITE | write one complete physical sector |
+| 08h | PHYS_READ | read one or more complete physical sectors |
+| 09h | PHYS_WRITE | write one or more complete physical sectors |
 | 0Ah | FORMAT_TRACK | FDD only, caller supplies complete WD17xx WRITE TRACK byte stream; sector ignored |
 | 0Bh | GET_CPU_TYPE | DATA=0 (6809+Z80), 1 (8088+Z80), 2 (V20); no disk fields required |
 
@@ -103,3 +103,5 @@ and verifies readback; for HDD only that final sector is written.
 Use existing readable formatted scratch images. Success ends in
 "PASS: physical disk API test". CPU type is 0, 1 or 2, respectively.
 Test both 6809 and a shared 8088/V20 native I/O variant.
+
+For FDD PHYS_READ/PHYS_WRITE, FBFC=0 retains single-sector behavior; FBFC=N requests N+1 contiguous sectors from FBFD, within one side-track. The full byte span is validated against TPA boundaries. HDD still requires FBFC=0. FORMAT /S batches image reads, writes and independent read-back verification within each side-track, including 128-byte sectors on 2HD track 0.
