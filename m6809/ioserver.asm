@@ -156,7 +156,7 @@ ServiceRead
         lbcs    ServiceBad
         lbsr    CopyReadHalfToDma
         lbcs    ServiceBad
-        lbra    ServiceCacheOK
+        bra     ServiceCacheOK
 
 ServiceWrite
         lbsr    ValidateDiskRequest
@@ -185,30 +185,29 @@ SwLoad
         lbsr    CacheFlushAll
         lbcs    ServiceBad
 SwOK
-        clr     MBOX_STATUS
-        lbra    ServiceDone
+        bra     ServiceCacheOK
 
 ServiceRaw
         lbsr    RawService
         lbcs    ServiceBad
-        lbra    ServiceCacheOK
+        bra     ServiceCacheOK
 
 ServiceHddGeometry
         lbsr    HddGeometry
         lbcs    ServiceBad
-        lbra    ServiceCacheOK
+        bra     ServiceCacheOK
 
 ServiceCacheSync
         lbsr    CacheFlushAll
         lbcs    ServiceBad
-        lbra    ServiceCacheOK
+        bra     ServiceCacheOK
 
 ServiceCacheReset
         lbsr    CacheReset
         lbcs    ServiceBad
 ServiceCacheOK
         clr     MBOX_STATUS
-        lbra    ServiceDone
+        bra     ServiceDone
 
 ServiceWBoot
         lbsr    CacheReset
@@ -219,9 +218,7 @@ ServiceWBoot
         clr     AnsiState
         clr     AnsiParam
         clr     AnsiPrivate
-        lda     #MBSTAT_OK
-        sta     MBOX_STATUS
-        lbra     ServiceDone
+        bra     ServiceCacheOK
 
 * Local console output is parsed as ANSI/VT100 and translated to the native
 * FM-11 Display Sub System controls by ansi_console.inc.
@@ -304,7 +301,7 @@ SerialStoreData
         sta     MBOX_DATA
 SerialOk
         clr     MBOX_STATUS
-        lbra    ServiceDone
+        bra     ServiceDone
 
 * TTY/BAT/READER block in the native server rather than switching CPUs
 * repeatedly. The BIOS retains the 7-bit input mask.
@@ -514,21 +511,21 @@ LocalKeyFetch
         lbsr    LocalIRQCollect
         ldb     LocalIRQTail
         cmpb    LocalIRQHead
-        lbeq    LkfNoKey
+        beq     LkfNoKey
         ldx     #LocalIRQFIFO
         lda     b,x
         incb
         andb    #$1F
         stb     LocalIRQTail
         cmpa    #$1E
-        lbeq    LkfUp
+        beq     LkfUp
         cmpa    #$1F
-        lbeq    LkfDown
+        beq     LkfDown
         cmpa    #$1D
-        lbeq    LkfLeft
+        beq     LkfLeft
         cmpa    #$1C
-        lbeq    LkfRight
-        lbra    LkfOK
+        beq     LkfRight
+        bra     LkfOK
 LkfLegacy
         pshs    a,b,x,y
         lda     #SUB_INKEY2
