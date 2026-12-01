@@ -1,13 +1,21 @@
 ; 8237/FDC transport adapted from fm11-cpm86 8f094f9 (MIT).
 fdc2d_read:
+    mov byte [fdc_run],0
     mov byte [fdc_raw],0
     mov ah,0x44              ; CH0, single, I/O -> memory
     jmp fdc2d_transfer
 
 fdc2d_write:
+    mov byte [fdc_run],0
     mov byte [fdc_raw],0
     mov ah,0x48              ; CH0, single, memory -> I/O
 
+    jmp short fdc2d_transfer
+; AL=drive, CH=cylinder, CL=sector (1-based), DH=head.
+; Cache caller supplies physical DMA bank/offset and run length.
+fdc_write_run:
+    mov ah,0x48
+    mov byte [fdc_raw],0
 fdc2d_transfer:
     push ax
     push bx
@@ -91,6 +99,8 @@ fdc2d_transfer:
     dec ax
     jmp .dma_count_ready
 .private_dma:
+    cmp byte [fdc_run],0
+    jne .cache_dma
     ; Convert the real-mode CS:offset into an 8237 bank:offset address.
     ; 256-byte transfer must not cross a 64 KiB DMA page boundary.
     mov ax,cs
@@ -106,6 +116,15 @@ fdc2d_transfer:
     mov si,ax                ; 16-bit DMA address
     mov di,dx                ; DMA bank (bits 16..19)
     mov ax,255
+    jmp short .dma_count_ready
+.cache_dma:
+    mov si,[fdc_run_addr]
+    xor ax,ax
+    mov al,[fdc_run_bank]
+    mov di,ax
+    mov ah,[fdc_run]
+    xor al,al
+    dec ax
 .dma_count_ready:
     push ax
 
@@ -188,19 +207,35 @@ fdc2d_transfer:
     je .issue
     mov al,[raw_fdc_command]
 .issue:
+    cmp byte [fdc_run],1
+    jbe .issue_now
+    or al,0x10
+.issue_now:
     out dx,al
 
     ; Poll until FDC no longer indicates a transfer in progress.
     ; Fail closed on controller error and on a bounded poll timeout.
+    push bx
+    mov bx,8
+.poll_again:
     mov cx,0xffff
 .poll:
     in al,dx
     test al,0x10            ; Mini FDC error
-    jnz .fail
+    jnz .poll_failed
     test al,0x03            ; BUSY (bit 0) or DRQ (bit 1)
-    jz .status_done
+    jz .poll_done
     loop .poll
+    dec bx
+    jnz .poll_again
+.poll_failed:
+    pop bx
+    ; Abort incomplete commands before the next retry.
+    mov al,0xd0
+    out dx,al
     jmp .fail
+.poll_done:
+    pop bx
 
 .status_done:
     or al,al                ; success requires status = 0
@@ -347,6 +382,9 @@ fdc_forget_all:
 
 
 fdc_raw db 0
+fdc_run db 0
+fdc_run_addr dw 0
+fdc_run_bank db 0
 fdc_channel db 0
 fdc_attempts db 0
 fdc_cylinder: times 8 db 0xff
