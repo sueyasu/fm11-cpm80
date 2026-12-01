@@ -175,6 +175,34 @@ local_poll:
     clc
     ret
 .fetch:
+    cmp byte [local_irq_enabled],0
+    je .legacy
+    ; CONST runs with IF=0. Claim a pending event directly as well
+    ; as accepting hardware IRQ3 during the blocking input wait.
+    call local_irq_collect
+    push bx
+    xor bx,bx
+    mov bl,[local_irq_tail]
+    cmp bl,[local_irq_head]
+    je .irq_empty
+    mov al,[local_irq_fifo+bx]
+    inc bl
+    and bl,31
+    mov [local_irq_tail],bl
+    pop bx
+    cmp al,0x1e
+    je .up
+    cmp al,0x1f
+    je .down
+    cmp al,0x1d
+    je .left
+    cmp al,0x1c
+    je .right
+    jmp .store
+.irq_empty:
+    pop bx
+    jmp .done
+.legacy:
     xor ah,ah
     mov al,SUB_INKEY2
     call local_subcall
@@ -246,7 +274,20 @@ local_conin:
     call local_poll
     jc .error
     cmp byte [local_key_valid],0
+    jne .ready
+    cmp byte [local_irq_enabled],0
     je .wait
+    ; Native server owns the CPU; interrupt shadow makes the
+    ; enable-and-HLT pair atomic. All other PIC inputs are masked.
+    mov al,0xf7
+    out 1,al
+    sti
+    hlt
+    cli
+    mov al,0xff
+    out 1,al
+    jmp .wait
+.ready:
     mov al,[local_key_byte]
     mov byte [local_key_valid],0
     clc
@@ -260,3 +301,112 @@ local_key_byte    db 0
 local_seq_count   db 0
 local_seq_first   db 0
 local_seq_second  db 0
+
+
+; Install native IRQ3 handler at vector 0Bh. The boot ROM uses the
+; standard PIC base 08h. Do not enable IF in the 8080 or Z80 guest.
+local_irq_init:
+    push ax
+    push dx
+    push ds
+    xor ax,ax
+    mov ds,ax
+    mov word [0x0b*4],local_irq_handler
+    mov [0x0b*4+2],cs
+    pop ds
+    mov al,0xff
+    out 1,al
+    mov byte [local_irq_enabled],0
+    mov byte [local_irq_head],0
+    mov byte [local_irq_tail],0
+    mov dx,0xfd04
+    in al,dx
+    test al,1
+    jz .mode
+    out dx,al
+.mode:
+    mov ax,0x080e
+    call local_subcall
+    jc .failed
+    mov ax,0x0c0f
+    call local_subcall
+    jc .failed
+    mov dx,SUB_MAILBOX
+    in al,dx
+    or al,al
+    jnz .failed
+    mov byte [local_irq_enabled],1
+    ; Keep other IRQs masked. Native blocking CONIN unmasks IRQ3
+    ; around HLT; V20 guest mode must retain the all-masked PIC.
+    jmp .done
+.failed:
+    mov ax,0x0c0e
+    call local_subcall
+.done:
+    pop dx
+    pop ax
+    ret
+
+local_irq_handler:
+    push ax
+    push bx
+    push dx
+    push ds
+    push cs
+    pop ds
+    call local_irq_collect
+    mov al,0x63
+    out 0,al
+    pop ds
+    pop dx
+    pop bx
+    pop ax
+    iret
+
+; Caller has IF=0. Polling FD04 here is a single nonblocking status
+; check, not a subsystem command. Also acknowledge stale PIC requests
+; in the ISR (which may have been latched before a CONST claimed FD04).
+local_irq_collect:
+    push ax
+    push bx
+    push dx
+    mov dx,0xfd04
+    in al,dx
+    test al,1
+    jz .done
+    mov dx,0xfd20
+    in al,dx
+    mov ah,al
+    add dx,2
+    in al,dx
+    mov bl,al
+    dec dx
+    in al,dx
+    test ah,8
+    jz .ack
+    test al,1
+    jnz .ack
+    mov ah,bl
+    xor bx,bx
+    mov bl,[local_irq_head]
+    mov al,bl
+    inc al
+    and al,31
+    cmp al,[local_irq_tail]
+    je .ack
+    mov [local_irq_fifo+bx],ah
+    mov [local_irq_head],al
+.ack:
+    mov dx,0xfd04
+    xor al,al
+    out dx,al
+.done:
+    pop dx
+    pop bx
+    pop ax
+    ret
+
+local_irq_enabled db 0
+local_irq_head db 0
+local_irq_tail db 0
+local_irq_fifo times 32 db 0

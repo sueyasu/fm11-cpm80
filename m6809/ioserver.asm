@@ -86,6 +86,7 @@ ColdClearWorkspace
         bne     ColdClearWorkspace
 
         lbsr    SerialInit
+        lbsr    LocalIRQInit
         lda     #$C3
         sta     >$0000
         ldd     #$00F2
@@ -257,7 +258,15 @@ SliWait
         lbsr    LocalKeyPoll
         lbcs    ServiceBad
         tst     LocalKeyValid
+        bne     SliReady
+        tst     LocalIRQEnabled
         beq     SliWait
+* FIRQ is masked throughout native dispatch and Z80 ownership. The
+* empty check and CWAI are atomic with respect to interrupt delivery.
+        cwai    #$BF
+        orcc    #$50
+        bra     SliWait
+SliReady
         lda     LocalKeyChar
         sta     MBOX_DATA
         clr     LocalKeyValid
@@ -500,6 +509,30 @@ LkpFail
 
 LocalKeyFetch
         pshs    b,x
+        tst     LocalIRQEnabled
+        beq     LkfLegacy
+* Service a latched event even with FIRQ masked (CONST never blocks).
+* The same routine is called by the FIRQ handler during CONIN sleep.
+        lbsr    LocalIRQCollect
+        ldb     LocalIRQTail
+        cmpb    LocalIRQHead
+        lbeq    LkfNoKey
+        ldx     #LocalIRQFIFO
+        lda     b,x
+        incb
+        andb    #$1F
+        stb     LocalIRQTail
+        cmpa    #$1E
+        lbeq    LkfUp
+        cmpa    #$1F
+        lbeq    LkfDown
+        cmpa    #$1D
+        lbeq    LkfLeft
+        cmpa    #$1C
+        lbeq    LkfRight
+        andcc   #$FE
+        puls    b,x,pc
+LkfLegacy
         ldx     #SUB_WAIT_MAX
 LkfWaitReady
         lda     >CPUCTL
@@ -589,6 +622,84 @@ LkfFail
         clra
         orcc    #$01
         puls    b,x,pc
+
+* Flag 12 event delivery, using the same cooked-key mode as CP/M-86.
+* Cold boot only: native vectors and FIFO survive WBOOT.
+LocalIRQInit
+        clr     LocalIRQEnabled
+        clr     LocalIRQHead
+        clr     LocalIRQTail
+        ldd     #LocalIRQHandler
+        std     >$FFF6
+        lda     >$FD04
+        bita    #1
+        beq     LiMode
+        sta     >$FD04
+LiMode
+        pshs    a,b,x,y
+        lda     #$0E
+        ldb     #8
+        lbsr    LpcStart
+        bcs     LiFail
+        pshs    a,b,x,y
+        lda     #$0F
+        ldb     #12
+        lbsr    LpcStart
+        bcs     LiFail
+        tst     >FM11_SUB_SHARED
+        bne     LiFail
+        inc     LocalIRQEnabled
+        rts
+LiFail
+        pshs    a,b,x,y
+        lda     #$0E
+        ldb     #12
+        lbsr    LpcStart
+        rts
+
+* CWAI has already saved a full frame. Keep F masked in the return
+* frame so only the blocking CONIN path accepts native FIRQ.
+LocalIRQHandler
+        pshs    d,x
+        lbsr    LocalIRQCollect
+        puls    d,x
+        pshs    a
+        lda     1,s
+        ora     #$40
+        sta     1,s
+        puls    a
+        rti
+
+* Read-to-clear FD04, then stable event bytes, then write ACK.
+* FIRQ is masked in both caller contexts. Drop newest if FIFO full.
+LocalIRQCollect
+        lda     >$FD04
+        bita    #1
+        beq     LicDone
+        lda     >$FD20
+        ldb     >$FD22
+        bita    #8
+        beq     LicAck
+        lda     >$FD21
+        bita    #1
+        bne     LicAck
+        pshs    b
+        ldb     LocalIRQHead
+        tfr     b,a
+        inca
+        anda    #$1F
+        cmpa    LocalIRQTail
+        beq     LicFull
+        sta     LocalIRQHead
+        ldx     #LocalIRQFIFO
+        lda     ,s
+        sta     b,x
+LicFull
+        leas    1,s
+LicAck
+        sta     >$FD04
+LicDone
+        rts
 
         include "track_cache.inc"
 
@@ -1306,6 +1417,10 @@ PhysDrive       rmb     1
 PhysIs2HD       rmb     1       * 0=2D, 1=2HD, 2=HDD
 WBootDest       rmb     2
 SavedMmrC       rmb     1
+LocalIRQEnabled rmb     1
+LocalIRQHead    rmb     1
+LocalIRQTail    rmb     1
+LocalIRQFIFO    rmb     32
 LocalKeyValid   rmb     1
 LocalKeyChar    rmb     1
 LocalKeySeqCount rmb    1

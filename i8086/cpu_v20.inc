@@ -18,8 +18,8 @@ start:
     hlt
     jmp .stop
 .loaded:
-    ; Polling drivers do not need hardware IRQs. Mask the 8259 so
-    ; guest EI cannot dispatch into leftover boot-ROM interrupt vectors.
+    ; Native CONIN alone unmasks IRQ3 around HLT. Mask every PIC
+    ; input in 8080 mode so guest EI cannot enter a native ISR.
     mov al,0xff
     out 0x01,al
     ; Install IVT entries in physical bank zero, not CP/M page zero.

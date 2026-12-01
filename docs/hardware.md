@@ -99,3 +99,26 @@ DEND is acknowledged by reading the channel control register, so the
 wait code must not poll it again after observing completion. This does
 not change the multi-sector command, disk layout, or 8237 path used by
 8088/Z80 and V20. A bounded timeout still detects missing completion.
+
+## OPT-4C native console interrupt wait
+
+All three backends keep the existing synchronous mailbox ABI. Z80
+CONIN yields ownership to the native server; V20 CONIN uses CALLN.
+The server enables console flag 12 (0Fh) with native cooked mapping
+(flag 8 cleared). FIRQ on 6809 and PIC IRQ3 / INT 0Bh on 8088/V20
+collect FD04/FD20/FD22/FD21 and acknowledge FD04, without issuing a
+subsystem command from the handler. The private 32-byte FIFO holds
+31 bytes; newest is dropped on overflow. CONST samples a pending
+event once with interrupts masked and never sleeps. CONIN consumes
+cached or queued input, and otherwise waits in CWAI or STI/HLT.
+Native interrupts remain masked outside the blocking wait; V20
+restores the all-masked PIC before IRET into 8080 mode. Z80 needs
+no IRQ wiring change. Warm boot retains vectors and pending input.
+If flag setup fails, clear flag 12 and retain INKEY 2 polling.
+Native cooked cursor codes 1E/1F/1D/1C become ANSI ESC sequences;
+DEL is 7F. Literal control characters with those codes are not
+distinguishable from cursor keys, and extended/PF events are not
+fully supported by flag 12. Serial and UC1 multiplex waits are
+unchanged. Validate all three backends, both ROM types, repeated
+keys, WBOOT, IOBYTE and editor input. Existing server-slot limits
+remain unchanged.

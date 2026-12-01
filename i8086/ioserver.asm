@@ -35,6 +35,7 @@ server_cold_init:
     rep stosb
     mov byte [es:MBOX_CMD],0
     mov byte [es:MBOX_STATUS],0
+    call local_irq_init
     clc
 .done:
     ret
