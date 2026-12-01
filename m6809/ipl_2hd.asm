@@ -111,8 +111,6 @@ read_run            clr       >DMA1_MODE
                     ldy       #8
 dma_outer           ldu       #$FFFF
 dma_wait            lda       >DMA1_MODE
-                    bita      #DMA_ERROR
-                    bne       dma_fail
                     bita      #DMA_COMPLETE
                     bne       dma_done
                     lda       >STDFDC_STATUS
@@ -129,7 +127,10 @@ dma_fail            clr       >DMA1_MODE
                     orcc      #1
                     rts
 * Reading HD6844 mode acknowledges DE. Once seen, never poll it again.
-dma_done            ldu       #$FFFF
+dma_done            lda       >DMA1_COUNT_H
+                    ora       >DMA1_COUNT_L
+                    bne       dma_fail
+                    ldu       #$FFFF
 fdc_finish          lda       >STDFDC_STATUS
                     bita      #FDC_READERR
                     bne       dma_fail

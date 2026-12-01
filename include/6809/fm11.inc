@@ -131,7 +131,7 @@ DMA1_BANK       equ     $FD95
 DMA_DIR_READ    equ     $00            * I/O -> memory
 DMA_DIR_WRITE   equ     $01            * memory -> I/O
 DMA_ENABLE      equ     $04
-DMA_ERROR       equ     $40
+DMA_BUSY        equ     $40            * B/R: not an error indicator
 DMA_COMPLETE    equ     $80
 DMA_READ_MODE   equ     DMA_DIR_READ+DMA_ENABLE
 DMA_WRITE_MODE  equ     DMA_DIR_WRITE+DMA_ENABLE

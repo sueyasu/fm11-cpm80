@@ -194,8 +194,10 @@ HddParamCount
         lbsr    HddWaitResult
         bcs     HddIoBad
         lda     DMA2_MODE
-        anda    #DMA_ERROR+DMA_COMPLETE
-        cmpa    #DMA_COMPLETE
+        bita    #DMA_COMPLETE
+        beq     HddIoBad
+        lda     DMA2_COUNT_H
+        ora     DMA2_COUNT_L
         bne     HddIoBad
         clr     DMA2_MODE
         clr     HddRunCount

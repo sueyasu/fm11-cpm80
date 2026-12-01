@@ -39,8 +39,10 @@ nextsec clr     DMA2_MODE
         lbsr    WaitResult
         bcs     fail
         lda     DMA2_MODE
-        anda    #DMA_ERROR+DMA_COMPLETE
-        cmpa    #DMA_COMPLETE
+        bita    #DMA_COMPLETE
+        beq     fail
+        lda     DMA2_COUNT_H
+        ora     DMA2_COUNT_L
         bne     fail
         clr     DMA2_MODE
         leax    256,x

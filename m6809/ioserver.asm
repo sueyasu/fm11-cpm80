@@ -806,31 +806,21 @@ MiniFdcReadArmed
         sta     DMA0_MODE
         lda     #FDC_CMD_READSEC
         sta     MINIFDC_STATUS
-        ldx     #$FFFF
-MfrWait
-        lda     DMA0_MODE
-        bita    #DMA_ERROR
-        bne     MfrFail
-        bita    #DMA_COMPLETE
-        bne     MfrDone
-        lda     MINIFDC_STATUS
-        bita    #FDC_READERR
-        bne     MfrFail
-        leax    -1,x
-        cmpx    #0
-        bne     MfrWait
-        bra     MfrFail
-MfrDone
+        pshs    b,y
+        ldx     #DMA0_MODE
+        ldy     #MINIFDC_STATUS
+        lbsr    FcrReadWait
+        puls    b,y
+        bcs     MfrFail
         clr     DMA0_MODE
-        lda     MINIFDC_STATUS
-        bita    #FDC_READERR
-        bne     MfrFailAck
         lbsr    MiniFdcInvalidateDrive
         lda     MINIFDC_IRQ
         andcc   #$FE
         rts
 MfrFail
         clr     DMA0_MODE
+        lda     #$D0
+        sta     MINIFDC_STATUS
 MfrFailAck
         lda     MINIFDC_IRQ
         orcc    #$01
@@ -950,30 +940,20 @@ StdFdcReadSector
         sta     DMA1_MODE
         lda     #FDC_CMD_READSEC
         sta     STDFDC_STATUS
-        ldx     #$FFFF
-SfrWait
-        lda     DMA1_MODE
-        bita    #DMA_ERROR
-        bne     SfrFail
-        bita    #DMA_COMPLETE
-        bne     SfrDone
-        lda     STDFDC_STATUS
-        bita    #FDC_READERR
-        bne     SfrFail
-        leax    -1,x
-        cmpx    #0
-        bne     SfrWait
-        bra     SfrFail
-SfrDone
+        pshs    b,y
+        ldx     #DMA1_MODE
+        ldy     #STDFDC_STATUS
+        lbsr    FcrReadWait
+        puls    b,y
+        bcs     SfrFail
         clr     DMA1_MODE
-        lda     STDFDC_STATUS
-        bita    #FDC_READERR
-        bne     SfrFailAck
         lda     STDFDC_IRQ
         andcc   #$FE
         rts
 SfrFail
         clr     DMA1_MODE
+        lda     #$D0
+        sta     STDFDC_STATUS
 SfrFailAck
         lda     STDFDC_IRQ
         orcc    #$01
@@ -1055,19 +1035,24 @@ FcrInvalidateStd
 FcrSelectFail
         orcc    #1
         rts
-* Wait for both terminal count and FDC idle.
+* Wait for DEND, zero remaining byte count and FDC idle.
+* B/R is not an error bit. DEND is read-to-clear.
+* X = DMA mode register, Y = FDC status/command register.
+FcrReadWait
+        lda     #FDC_READERR
+        bra     FcrWaitMask
 FcrWait
-        pshs    u
+        lda     #FDC_WRITEERR
+FcrWaitMask
+        pshs    a,u
         ldb     #8
 FcrOuter
         ldu     #$FFFF
 FcrPoll
         lda     ,y
-        bita    #FDC_WRITEERR
+        bita    ,s
         bne     FcrError
         lda     ,x
-        bita    #DMA_ERROR
-        bne     FcrError
         bita    #DMA_COMPLETE
         bne     FcrFinish
         leau    -1,u
@@ -1077,13 +1062,21 @@ FcrPoll
         bne     FcrOuter
 FcrError
         orcc    #1
-        puls    u,pc
+        puls    a,u,pc
 * DE is read-to-clear: do not return to the DMA polling loop.
 FcrFinish
+        ldu     #DMA0_COUNT_H
+        cmpx    #DMA0_MODE
+        beq     FcrCount
+        ldu     #DMA1_COUNT_H
+FcrCount
+        lda     ,u
+        ora     1,u
+        bne     FcrError
         ldu     #$FFFF
 FcrIdle
         lda     ,y
-        bita    #FDC_WRITEERR
+        bita    ,s
         bne     FcrError
         bita    #FDC_ST_BUSY
         beq     FcrSuccess
@@ -1093,7 +1086,7 @@ FcrIdle
         bra     FcrError
 FcrSuccess
         andcc   #$FE
-        puls    u,pc
+        puls    a,u,pc
 
 SrwCopy
         ldd     WBootDest

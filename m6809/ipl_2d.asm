@@ -40,7 +40,6 @@ FDC_ERRMASK         equ       $90
 
 DMA_DIR_READ        equ       $00
 DMA_ENABLE          equ       $04
-DMA_ERROR           equ       $40
 DMA_COMPLETE        equ       $80
 DMA_READ_MODE       equ       DMA_DIR_READ+DMA_ENABLE
 
@@ -135,8 +134,6 @@ read_run            clr       >FM11_DMA0_MODE
                     ldy       #8
 dma_outer           ldu       #$FFFF
 dma_wait            lda       >FM11_DMA0_MODE
-                    bita      #DMA_ERROR
-                    bne       dma_fail
                     bita      #DMA_COMPLETE
                     bne       dma_done
                     lda       >FM11_FDC_CMD
@@ -153,7 +150,10 @@ dma_fail            clr       >FM11_DMA0_MODE
                     orcc      #1
                     rts
 * Reading HD6844 mode acknowledges DE. Once seen, never poll it again.
-dma_done            ldu       #$FFFF
+dma_done            lda       >FM11_DMA0_COUNT_H
+                    ora       >FM11_DMA0_COUNT_L
+                    bne       dma_fail
+                    ldu       #$FFFF
 fdc_finish          lda       >FM11_FDC_CMD
                     bita      #FDC_ERRMASK
                     bne       dma_fail
