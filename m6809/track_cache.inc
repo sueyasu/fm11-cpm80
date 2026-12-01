@@ -295,8 +295,10 @@ CfwLoop
         ora     PhysSide
         bne     CfwRun
         lbsr    CacheLoadSector
-        lbsr    StdFdcWriteSector
-        lbra    CfwWritten
+        lda     #1
+        sta     CacheRunCount
+        lbsr    FdcWriteCacheRun
+        lbra    CfwRunResult
 CfwRun
         lda     CacheIndex
         pshs    a
@@ -350,13 +352,6 @@ CfwClearRun
         beq     CfwNext
         inc     CacheIndex
         bra     CfwClearRun
-CfwWritten
-        lbcs    CfwFail
-        ldx     #CacheDirtyMap
-        lbsr    CacheBit
-        coma
-        anda    ,x
-        sta     ,x
 CfwNext
         inc     CacheIndex
         lda     CacheIndex
