@@ -536,10 +536,6 @@ LkfLegacy
         lbsr    LpcStart
         bcs     LkfFail
 LkfResult
-        leax    -1,x
-        bne     LkfWaitDone
-        bra     LkfFail
-LkfResult
         lda     >FM11_SUB_SHARED+3
         beq     LkfAscii
         cmpa    #$01
