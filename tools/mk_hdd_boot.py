@@ -104,9 +104,16 @@ def main():
     parser.add_argument("--server", type=Path, required=True)
     parser.add_argument("--system", type=Path, required=True)
     parser.add_argument("--commands", type=Path, required=True)
+    parser.add_argument("--format-com", type=Path, help="generated FORMAT.COM overrides external copy")
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
     files = command_files(args.commands)
+    if args.format_com is not None:
+        if args.format_com.name.upper() != 'FORMAT.COM' or not args.format_com.is_file():
+            raise ValueError('expected generated FORMAT.COM')
+        files = [p for p in files if p.name.upper() != 'FORMAT.COM']
+        files.append(args.format_com)
+        files.sort(key=lambda p: p.name.upper())
     data = build_image(args.model, args.ipl.read_bytes(), args.server.read_bytes(),
                        args.system.read_bytes(), files, cpu=args.cpu)
     args.output.parent.mkdir(parents=True, exist_ok=True)

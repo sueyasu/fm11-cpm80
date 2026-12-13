@@ -137,3 +137,7 @@ The 6809 `ipl_2d.bin` is the 512-byte-maximum ROM-loaded IPL at `$0400`.
 The 8088 and V20 IPLs are entered at `07C0:0000`.
 There is no second-stage loader in the active boot path. See
 `docs/coldboot.md` and `docs/disk-image.md` for the exact sector layout.
+
+Boot image targets automatically build and include the matching FORMAT.COM
+(normal or compatibility profile), overriding any external copy. NASM is
+required for all boot image targets, including 6809.

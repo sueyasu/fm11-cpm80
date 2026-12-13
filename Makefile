@@ -30,6 +30,8 @@ IMAGE_BUILD := $(BUILD)/images
 
 CPM22_CORE         := $(CPM_BUILD)/ccpbdos62.bin
 COMMANDS_DIR       ?= external/commands
+FORMAT_BUILD := $(BUILD)/format
+FORMAT_COM := $(FORMAT_BUILD)/FORMAT.COM
 
 D88_IMAGE_2D  := $(IMAGE_BUILD)/fm11-cpm80-2d.d88
 RAW_IMAGE_2D  := $(IMAGE_BUILD)/fm11-cpm80-2d.raw
@@ -44,6 +46,7 @@ all: check-tools image
 check-tools:
 	@command -v $(ASM8080) >/dev/null 2>&1 || { echo "error: asm8080 not found" >&2; exit 1; }
 	@command -v $(LWASM) >/dev/null 2>&1 || { echo "error: lwasm not found" >&2; exit 1; }
+	@command -v $(NASM) >/dev/null 2>&1 || { echo "error: nasm not found" >&2; exit 1; }
 	@command -v $(PYTHON) >/dev/null 2>&1 || { echo "error: python3 not found" >&2; exit 1; }
 
 $(Z80_BUILD) $(M6809_BUILD) $(CPM_BUILD) $(IMAGE_BUILD):
@@ -86,22 +89,22 @@ image: image2d image2hd
 image2d: $(D88_IMAGE_2D) $(RAW_IMAGE_2D)
 image2hd: $(D88_IMAGE_2HD) $(RAW_IMAGE_2HD)
 
-$(D88_IMAGE_2D) $(RAW_IMAGE_2D) &: $(M6809_BUILD)/ipl_2d.bin $(CPM_BUILD)/system62.bin $(M6809_BUILD)/ioserver.bin tools/mk2d_d88.py $(COMMAND_FILES) | $(IMAGE_BUILD)
+$(D88_IMAGE_2D) $(RAW_IMAGE_2D) &: $(M6809_BUILD)/ipl_2d.bin $(CPM_BUILD)/system62.bin $(M6809_BUILD)/ioserver.bin tools/mk2d_d88.py $(COMMAND_FILES) $(FORMAT_COM) | $(IMAGE_BUILD)
 	$(PYTHON) tools/mk2d_d88.py \
 		--ipl $(M6809_BUILD)/ipl_2d.bin \
 		--system $(CPM_BUILD)/system62.bin \
 		--ioserver $(M6809_BUILD)/ioserver.bin \
-		--commands $(COMMANDS_DIR) \
+		--commands $(COMMANDS_DIR) --format-com $(FORMAT_COM) \
 		--output $(D88_IMAGE_2D) \
 		--raw-output $(RAW_IMAGE_2D) \
 		--label "FM11 CPM80"
 
-$(D88_IMAGE_2HD) $(RAW_IMAGE_2HD) &: $(M6809_BUILD)/ipl_2hd.bin $(CPM_BUILD)/system62.bin $(M6809_BUILD)/ioserver.bin tools/mk2hd_d88.py $(COMMAND_FILES) | $(IMAGE_BUILD)
+$(D88_IMAGE_2HD) $(RAW_IMAGE_2HD) &: $(M6809_BUILD)/ipl_2hd.bin $(CPM_BUILD)/system62.bin $(M6809_BUILD)/ioserver.bin tools/mk2hd_d88.py $(COMMAND_FILES) $(FORMAT_COM) | $(IMAGE_BUILD)
 	$(PYTHON) tools/mk2hd_d88.py \
 		--ipl $(M6809_BUILD)/ipl_2hd.bin \
 		--system $(CPM_BUILD)/system62.bin \
 		--ioserver $(M6809_BUILD)/ioserver.bin \
-		--commands $(COMMANDS_DIR) \
+		--commands $(COMMANDS_DIR) --format-com $(FORMAT_COM) \
 		--output $(D88_IMAGE_2HD) \
 		--raw-output $(RAW_IMAGE_2HD) \
 		--label "FM11 CPM80 2HD"
@@ -145,12 +148,12 @@ $(I8086_BUILD)/ipl_%.bin: i8086/ipl_%.asm i8086/memory.inc Makefile | $(I8086_BU
 	$(PYTHON) tools/check_binary.py $@ --max-size 0x200 --name "8088 IPL"
 
 image8088-2d: $(IMAGE_BUILD)/fm11-cpm80-8088-2d$(FD_SUFFIX).d88 $(IMAGE_BUILD)/fm11-cpm80-8088-2d$(FD_SUFFIX).raw
-$(IMAGE_BUILD)/fm11-cpm80-8088-2d$(FD_SUFFIX).d88 $(IMAGE_BUILD)/fm11-cpm80-8088-2d$(FD_SUFFIX).raw &: $(I8086_BUILD)/ipl_2d.bin $(I8086_BUILD)/system62.bin $(I8086_BUILD)/ioserver.bin tools/mk2d_d88.py $(COMMAND_FILES) | $(IMAGE_BUILD)
-	$(PYTHON) tools/mk2d_d88.py --ipl $(I8086_BUILD)/ipl_2d.bin --system $(I8086_BUILD)/system62.bin --ioserver $(I8086_BUILD)/ioserver.bin --commands $(COMMANDS_DIR) --output $(IMAGE_BUILD)/fm11-cpm80-8088-2d$(FD_SUFFIX).d88 --raw-output $(IMAGE_BUILD)/fm11-cpm80-8088-2d$(FD_SUFFIX).raw --label "FM11 CPM80 8088"
+$(IMAGE_BUILD)/fm11-cpm80-8088-2d$(FD_SUFFIX).d88 $(IMAGE_BUILD)/fm11-cpm80-8088-2d$(FD_SUFFIX).raw &: $(I8086_BUILD)/ipl_2d.bin $(I8086_BUILD)/system62.bin $(I8086_BUILD)/ioserver.bin tools/mk2d_d88.py $(COMMAND_FILES) $(FORMAT_COM) | $(IMAGE_BUILD)
+	$(PYTHON) tools/mk2d_d88.py --ipl $(I8086_BUILD)/ipl_2d.bin --system $(I8086_BUILD)/system62.bin --ioserver $(I8086_BUILD)/ioserver.bin --commands $(COMMANDS_DIR) --format-com $(FORMAT_COM) --output $(IMAGE_BUILD)/fm11-cpm80-8088-2d$(FD_SUFFIX).d88 --raw-output $(IMAGE_BUILD)/fm11-cpm80-8088-2d$(FD_SUFFIX).raw --label "FM11 CPM80 8088"
 
 image8088-2hd: $(IMAGE_BUILD)/fm11-cpm80-8088-2hd$(FD_SUFFIX).d88 $(IMAGE_BUILD)/fm11-cpm80-8088-2hd$(FD_SUFFIX).raw
-$(IMAGE_BUILD)/fm11-cpm80-8088-2hd$(FD_SUFFIX).d88 $(IMAGE_BUILD)/fm11-cpm80-8088-2hd$(FD_SUFFIX).raw &: $(I8086_BUILD)/ipl_2hd.bin $(I8086_BUILD)/system62.bin $(I8086_BUILD)/ioserver.bin tools/mk2hd_d88.py $(COMMAND_FILES) | $(IMAGE_BUILD)
-	$(PYTHON) tools/mk2hd_d88.py --ipl $(I8086_BUILD)/ipl_2hd.bin --system $(I8086_BUILD)/system62.bin --ioserver $(I8086_BUILD)/ioserver.bin --commands $(COMMANDS_DIR) --output $(IMAGE_BUILD)/fm11-cpm80-8088-2hd$(FD_SUFFIX).d88 --raw-output $(IMAGE_BUILD)/fm11-cpm80-8088-2hd$(FD_SUFFIX).raw --label "FM11 CPM80 8088"
+$(IMAGE_BUILD)/fm11-cpm80-8088-2hd$(FD_SUFFIX).d88 $(IMAGE_BUILD)/fm11-cpm80-8088-2hd$(FD_SUFFIX).raw &: $(I8086_BUILD)/ipl_2hd.bin $(I8086_BUILD)/system62.bin $(I8086_BUILD)/ioserver.bin tools/mk2hd_d88.py $(COMMAND_FILES) $(FORMAT_COM) | $(IMAGE_BUILD)
+	$(PYTHON) tools/mk2hd_d88.py --ipl $(I8086_BUILD)/ipl_2hd.bin --system $(I8086_BUILD)/system62.bin --ioserver $(I8086_BUILD)/ioserver.bin --commands $(COMMANDS_DIR) --format-com $(FORMAT_COM) --output $(IMAGE_BUILD)/fm11-cpm80-8088-2hd$(FD_SUFFIX).d88 --raw-output $(IMAGE_BUILD)/fm11-cpm80-8088-2hd$(FD_SUFFIX).raw --label "FM11 CPM80 8088"
 
 .PHONY: test-cache-api
 test-cache-api: bios bios8088
@@ -187,12 +190,12 @@ V20_D88_2HD := $(IMAGE_BUILD)/fm11-cpm80-v20-2hd$(FD_SUFFIX).d88
 V20_RAW_2HD := $(IMAGE_BUILD)/fm11-cpm80-v20-2hd$(FD_SUFFIX).raw
 
 imagev20-2d: $(V20_D88_2D) $(V20_RAW_2D)
-$(V20_D88_2D) $(V20_RAW_2D) &: $(I8086_BUILD)/ipl_2d.bin $(V20_BUILD)/system62.bin $(V20_BUILD)/ioserver.bin tools/mk2d_d88.py $(COMMAND_FILES) | $(IMAGE_BUILD)
-	$(PYTHON) tools/mk2d_d88.py --ipl $(I8086_BUILD)/ipl_2d.bin --system $(V20_BUILD)/system62.bin --ioserver $(V20_BUILD)/ioserver.bin --commands $(COMMANDS_DIR) --output $(V20_D88_2D) --raw-output $(V20_RAW_2D) --label "FM11 CPM80 V20"
+$(V20_D88_2D) $(V20_RAW_2D) &: $(I8086_BUILD)/ipl_2d.bin $(V20_BUILD)/system62.bin $(V20_BUILD)/ioserver.bin tools/mk2d_d88.py $(COMMAND_FILES) $(FORMAT_COM) | $(IMAGE_BUILD)
+	$(PYTHON) tools/mk2d_d88.py --ipl $(I8086_BUILD)/ipl_2d.bin --system $(V20_BUILD)/system62.bin --ioserver $(V20_BUILD)/ioserver.bin --commands $(COMMANDS_DIR) --format-com $(FORMAT_COM) --output $(V20_D88_2D) --raw-output $(V20_RAW_2D) --label "FM11 CPM80 V20"
 
 imagev20-2hd: $(V20_D88_2HD) $(V20_RAW_2HD)
-$(V20_D88_2HD) $(V20_RAW_2HD) &: $(I8086_BUILD)/ipl_2hd.bin $(V20_BUILD)/system62.bin $(V20_BUILD)/ioserver.bin tools/mk2hd_d88.py $(COMMAND_FILES) | $(IMAGE_BUILD)
-	$(PYTHON) tools/mk2hd_d88.py --ipl $(I8086_BUILD)/ipl_2hd.bin --system $(V20_BUILD)/system62.bin --ioserver $(V20_BUILD)/ioserver.bin --commands $(COMMANDS_DIR) --output $(V20_D88_2HD) --raw-output $(V20_RAW_2HD) --label "FM11 CPM80 V20"
+$(V20_D88_2HD) $(V20_RAW_2HD) &: $(I8086_BUILD)/ipl_2hd.bin $(V20_BUILD)/system62.bin $(V20_BUILD)/ioserver.bin tools/mk2hd_d88.py $(COMMAND_FILES) $(FORMAT_COM) | $(IMAGE_BUILD)
+	$(PYTHON) tools/mk2hd_d88.py --ipl $(I8086_BUILD)/ipl_2hd.bin --system $(V20_BUILD)/system62.bin --ioserver $(V20_BUILD)/ioserver.bin --commands $(COMMANDS_DIR) --format-com $(FORMAT_COM) --output $(V20_D88_2HD) --raw-output $(V20_RAW_2HD) --label "FM11 CPM80 V20"
 
 test-v20: imagev20
 	$(PYTHON) tests/check_cache_api.py $(V20_BUILD)/bios.bin
@@ -231,10 +234,10 @@ hdd-ipl: $(HDD_IPL)
 $(HDD_IPL): i8086/ipl_hdd.asm i8086/hdd_boot_io.inc i8086/memory.inc Makefile | $(I8086_BUILD)
 	$(NASM) $(NASM_FLAGS) -f bin -o $@ $<
 	$(PYTHON) tools/check_binary.py $@ --max-size 0x200 --name "HDD IPL"
-image8088-hdd: hdd-ipl $(I8086_BUILD)/system62.bin $(I8086_BUILD)/ioserver.bin
-	$(PYTHON) tools/mk_hdd_boot.py --model $(HDD_MODEL) --ipl $(HDD_IPL) --server $(I8086_BUILD)/ioserver.bin --system $(I8086_BUILD)/system62.bin --commands $(COMMANDS_DIR) $(HDD_8088_IMAGE)
-imagev20-hdd: hdd-ipl $(V20_BUILD)/system62.bin $(V20_BUILD)/ioserver.bin
-	$(PYTHON) tools/mk_hdd_boot.py --model $(HDD_MODEL) --ipl $(HDD_IPL) --server $(V20_BUILD)/ioserver.bin --system $(V20_BUILD)/system62.bin --commands $(COMMANDS_DIR) $(HDD_V20_IMAGE)
+image8088-hdd: hdd-ipl $(I8086_BUILD)/system62.bin $(I8086_BUILD)/ioserver.bin $(FORMAT_COM)
+	$(PYTHON) tools/mk_hdd_boot.py --model $(HDD_MODEL) --ipl $(HDD_IPL) --server $(I8086_BUILD)/ioserver.bin --system $(I8086_BUILD)/system62.bin --commands $(COMMANDS_DIR) --format-com $(FORMAT_COM) $(HDD_8088_IMAGE)
+imagev20-hdd: hdd-ipl $(V20_BUILD)/system62.bin $(V20_BUILD)/ioserver.bin $(FORMAT_COM)
+	$(PYTHON) tools/mk_hdd_boot.py --model $(HDD_MODEL) --ipl $(HDD_IPL) --server $(V20_BUILD)/ioserver.bin --system $(V20_BUILD)/system62.bin --commands $(COMMANDS_DIR) --format-com $(FORMAT_COM) $(HDD_V20_IMAGE)
 test-hdd-boot: hdd-ipl $(I8086_BUILD)/system62.bin $(I8086_BUILD)/ioserver.bin $(V20_BUILD)/system62.bin $(V20_BUILD)/ioserver.bin
 	PYTHONPATH=tools $(PYTHON) tests/check_hdd_boot.py $(I8086_BUILD) $(V20_BUILD)
 
@@ -244,8 +247,8 @@ HDD_6809_IMAGE ?= $(IMAGE_BUILD)/fm11-cpm80-6809-hdd.img
 $(M6809_BUILD)/ipl_hdd.bin: m6809/ipl_hdd.asm include/6809/fm11.inc Makefile | $(M6809_BUILD)
 	$(LWASM) --6809 --format=raw -I include/6809 --list=$(M6809_BUILD)/ipl_hdd.lst --symbols -o $@ $<
 	$(PYTHON) tools/check_binary.py $@ --max-size 0x200 --name "6809 HDD IPL"
-imagehdd: $(M6809_BUILD)/ipl_hdd.bin $(CPM_BUILD)/system62.bin $(M6809_BUILD)/ioserver.bin
-	$(PYTHON) tools/mk_hdd_boot.py --cpu 6809 --model $(HDD_MODEL) --ipl $(M6809_BUILD)/ipl_hdd.bin --server $(M6809_BUILD)/ioserver.bin --system $(CPM_BUILD)/system62.bin --commands $(COMMANDS_DIR) $(HDD_6809_IMAGE)
+imagehdd: $(M6809_BUILD)/ipl_hdd.bin $(CPM_BUILD)/system62.bin $(M6809_BUILD)/ioserver.bin $(FORMAT_COM)
+	$(PYTHON) tools/mk_hdd_boot.py --cpu 6809 --model $(HDD_MODEL) --ipl $(M6809_BUILD)/ipl_hdd.bin --server $(M6809_BUILD)/ioserver.bin --system $(CPM_BUILD)/system62.bin --commands $(COMMANDS_DIR) --format-com $(FORMAT_COM) $(HDD_6809_IMAGE)
 test-hdd-6809: $(M6809_BUILD)/ipl_hdd.bin $(CPM_BUILD)/system62.bin $(M6809_BUILD)/ioserver.bin
 	PYTHONPATH=tools $(PYTHON) tests/check_hdd_6809.py $(M6809_BUILD) $(CPM_BUILD)
 
@@ -266,7 +269,6 @@ rawtest: $(RAW_TEST_BUILD)/RAWTEST.COM
 
 # FORMAT.COM is one portable binary with IPLs for all native backends.
 # Building it needs both lwasm and NASM, but no proprietary source disk.
-FORMAT_BUILD := $(BUILD)/format
 FORMAT_IPLS := $(M6809_BUILD)/ipl_2d.bin $(M6809_BUILD)/ipl_2hd.bin $(M6809_BUILD)/ipl_hdd.bin $(I8086_BUILD)/ipl_2d.bin $(I8086_BUILD)/ipl_2hd.bin $(HDD_IPL)
 .PHONY: format test-format
 $(FORMAT_BUILD):

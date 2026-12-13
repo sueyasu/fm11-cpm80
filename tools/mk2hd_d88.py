@@ -227,12 +227,19 @@ def main():
     ap.add_argument("--system", required=True, type=Path)
     ap.add_argument("--ioserver", required=True, type=Path)
     ap.add_argument("--commands", required=True, type=Path)
+    ap.add_argument("--format-com", type=Path, help="generated FORMAT.COM overrides external copy")
     ap.add_argument("--output", required=True, type=Path)
     ap.add_argument("--raw-output", type=Path)
     ap.add_argument("--label", default="FM11 CPM80 2HD")
     args = ap.parse_args()
 
     files = command_files(args.commands)
+    if args.format_com is not None:
+        if args.format_com.name.upper() != 'FORMAT.COM' or not args.format_com.is_file():
+            raise ValueError('expected generated FORMAT.COM')
+        files = [p for p in files if p.name.upper() != 'FORMAT.COM']
+        files.append(args.format_com)
+        files.sort(key=lambda p: p.name.upper())
     raw = make_raw(args.ipl.read_bytes(), args.system.read_bytes(),
                    args.ioserver.read_bytes(), files)
     d88 = make_d88(raw, args.label)

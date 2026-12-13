@@ -65,8 +65,6 @@ extra full-disk readback pass. The message
 
 ```sh
 make test-format
-mkdir -p external/commands
-cp build/format/FORMAT.COM external/commands/
 make image image8088 imagev20
 ```
 
@@ -74,21 +72,21 @@ For the compatibility profile, run
 `make MULTI_SECTOR=0 CONSOLE_IRQ=0 format test-format` and use
 `build/compat/format/FORMAT.COM`. The 8088/V20 server splits RAW runs
 into individual DMA commands; the formatter ABI and 6809 IPLs
-are unchanged. Copy the matching FORMAT.COM into external/commands
-before building the corresponding images. Do not mix normal and compat
-IPL templates when installing bootable media with /S.
+are unchanged. Image targets automatically include the generated FORMAT.COM from the
+matching build profile, overriding any external FORMAT.COM. Do not mix
+normal and compat IPL templates when installing bootable media with /S.
 
-The explicit format target requires lwasm and NASM to build all six
-IPL templates. The default image build tool requirements are unchanged.
-Copying FORMAT.COM into external/commands includes it in subsequently
-generated images. Existing HDD images are never overwritten by make.
+All boot image targets require lwasm and NASM to build the six IPL
+templates and automatically include the resulting FORMAT.COM. Existing
+HDD images are never overwritten by make; replace FORMAT.COM manually on
+existing disks or generate a new image.
 
 Use disposable scratch disks in B:, F: and I:, boot A: and remain on A:.
 Test default FDD format, /L, and HDD default; DIR on targets must show
 no files. Copy a command with PIP, read it back and warm boot.
 Then run /S on each scratch target, power off after return to prompt,
-mount it as the first drive of its family (B: -> A:, F: -> E:),
-enable that boot device and boot using the original ROM.
+leave it in its target drive, select that drive using the boot DIP,
+enable that boot device and boot using the original or compatible ROM.
 HDD remains I:. Expect the normal CP/M banner and the correct prompt.
 Repeat with 6809 and V20, and test at least one 8088+Z80 bootable disk.
 Also test /S from an HDD boot disk to a floppy. The structural test

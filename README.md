@@ -30,7 +30,7 @@ HDDはM2230B、M2231B、M2232B、M2233B、M2234B、M2235B、M2241B、M2242B、M2
 
 ## ビルド
 
-asm8080、LWTOOLSのlwasm、Python 3、GNU Makeが必要です。8088＋Z80版およびV20版の生成にはNASMも必要です。
+asm8080、LWTOOLSのlwasm、NASM、Python 3、GNU Makeが必要です。全イメージに最新のIPLを内蔵したFORMAT.COMを自動収録するため、6809版のイメージ生成にもNASMを使用します。
 
 ```sh
 make
@@ -113,7 +113,7 @@ I:とHDDは同じ対象です。オプションなしでは予約シリンダと
 
 **FORMATを実行すると対象ディスク上の既存ファイルは失われます。** 実行前に対象ドライブを確認し、必要なデータのバックアップを取ってください。
 
-FORMAT.COMの作成にはlwasmとNASMの両方が必要です。詳しくは [docs/FORMAT.md](docs/FORMAT.md) を参照してください。
+FORMAT.COMはイメージ生成時に自動ビルドされます。external/commandsに旧版があっても、現在のビルド構成のFORMAT.COMが優先されます。詳しくは [docs/FORMAT.md](docs/FORMAT.md) を参照してください。
 
 ## 利用ライセンス
 

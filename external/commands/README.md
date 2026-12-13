@@ -17,3 +17,6 @@ make image
 
 The command binaries themselves are ignored by Git; only this README is
 tracked.
+
+FORMAT.COM is built and included automatically by the boot image targets.
+An external copy of FORMAT.COM is ignored by those targets.
