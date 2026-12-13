@@ -60,7 +60,7 @@ $F200-$F5FF   BIOS slot
 $F600-$F800   HDD ALV (513 bytes)
 $F801-$F95F   remaining space / BIOS stack (SP=F960)
 $F970-$FBE7   DIRBUF / CSV / ALV workspace
-$FBF4         logical boot drive (0=A, 4=E, 8=I)
+$FBF4         logical boot drive (0..8 = A:..I:)
 $FBF5         boot type (0=2D, 1=2HD, 2=HDD)
 $FBF6-$FBFF   shared mailbox
 $FC00-$FFFF   memory-mapped I/O
@@ -93,7 +93,7 @@ $F9F0-$FAEF   CSV0-CSV7
 $FAF0-$FBE7   ALV0-ALV7
 $FBE8-$FBF3   reserved / free
 $F600-$F800   HDD ALV (outside the floppy CSV/ALV range)
-$FBF4         boot drive (0=A, 4=E, 8=I)
+$FBF4         boot drive (0..8 = A:..I:)
 $FBF5         boot type (0=2D, 1=2HD, 2=HDD)
 $FBF6-$FBFF   mailbox
 ```
@@ -118,3 +118,9 @@ The reload always targets the physical boot drive. The BIOS probes the saved
 current drive if different from the boot drive, and falls back to the boot
 drive on failure. CCP resets BDOS on the boot drive (including batch-file
 detection) before selecting the saved current drive and user.
+
+The floppy IPL decodes the active-low FD23 bits 0..1 and passes the logical
+boot drive (A:..D: for 2D, E:..H: for 2HD) to the native server. HDD
+remains physical unit 0 / logical I:. All native servers derive BOOTTYPE
+from the logical drive by shifting right twice; BOOTDRV remains the actual
+drive for cold boot, WBOOT and FORMAT /S.

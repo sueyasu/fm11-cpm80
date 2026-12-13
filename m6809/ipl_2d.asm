@@ -59,9 +59,12 @@ start               bra       main
 main                orcc      #$50
                     lds       #STAGE1_STACK
 
-* Boot from 2D drive 0.  The first 14 I/O-server sectors are the remainder
+* Boot from the active-low DIP-selected 2D drive.  The first 14 I/O-server sectors are the remainder
 * of T0/H0 after the ROM-loaded IPL; then continue at T0/H1/S1.
-                    lda       #$80
+                    lda       >$FD23
+                    coma
+                    anda      #3
+                    ora       #$80
                     sta       >FM11_FDC_DRIVE
                     clr       >FM11_DMA0_MODE
                     lda       #IOSERVER_DMA_BANK
@@ -119,8 +122,10 @@ init_mmr            sta       ,x+
                     ora       #FM11_MMR_ENABLE
                     sta       >FM11_MMR_CTRL
 
-* A identifies the controller family used for boot to the common I/O server.
-                    clra
+* A is the logical boot drive A:..D: (0..3).
+                    lda       >$FD23
+                    coma
+                    anda      #3
                     jmp       IOSERVER_BASE
 
 * D=byte count, X=bank-relative destination. One command per side.

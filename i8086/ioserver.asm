@@ -19,7 +19,7 @@ org 0
 %endif
 
 ; Common cold initialization.
-; IN: AL=boot drive (0, 4 or 8), DS=CS=native segment, ES=CPM_SEG,
+; IN: AL=logical boot drive (0..8), DS=CS=native segment, ES=CPM_SEG,
 ;     private native stack, maskable interrupts disabled.
 ; OUT: CF=0 system loaded and workspace initialized, CF=1 disk failure.
 ; Preserves segment registers and stack balance; general registers scratch.

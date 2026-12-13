@@ -64,6 +64,11 @@ relocate:
 boot:
     xor ax,ax
     mov ds,ax
+    mov dx,0xFD23
+    in al,dx
+    not al
+    and al,3
+    mov [cs:boot_unit],al
     mov bx,NATIVE_PHYS       ; DMA destination in physical bank zero
     xor bp,bp                 ; cylinder
     xor di,di                 ; C0/H0 128-byte sectors
@@ -116,7 +121,8 @@ boot:
     jmp .loop
 
 loaded:
-    mov al,4                 ; fixed CP/M boot drive
+    mov al,[cs:boot_unit]     ; logical CP/M boot drive
+    or al,4
     jmp NATIVE_SEG:0x0000
 
 halt:
@@ -216,9 +222,9 @@ read_run:
 
 ; The boot ROM loads four 128-byte FM sectors as a 512-byte first-stage image.
 position_head:
-    ; Drive 0 is the boot unit. The relocated IPL owns its position byte.
+    ; Select the saved DIP unit before positioning the head.
     mov dx,FDC_SIDE+1
-    mov al,0
+    mov al,[cs:boot_unit]
     out dx,al
     mov dx,FDC_CMD
     call wait_type1_idle
@@ -272,5 +278,6 @@ wait_type1_idle:
 
 transfer_bytes dw 0
 physical_cyl db 0xff
+boot_unit db 0
 
 times 0x200-($-$$) db 0

@@ -1,5 +1,5 @@
 * FM-11 standard 6809 ROM loads HDD records 0-1 at $0400.
-* Load LBA2-25 into physical $10000, map resident, enter with A=2.
+* Load LBA2-25 into physical $10000, map resident, enter with A=8 (I:).
         include "fm11.inc"
         org     $0400
 start   orcc    #$50
@@ -68,7 +68,7 @@ initmmr sta     ,x+
         lda     MMR_CTRL
         ora     #MMR_ENABLE
         sta     MMR_CTRL
-        lda     #2
+        lda     #8
         jmp     $D000
 fail    clr     DMA2_MODE
 stop    bra     stop

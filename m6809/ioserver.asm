@@ -36,12 +36,12 @@ IOSERVER_STACK_TOP equ $F000
 IoServerStart
         orcc    #$50
         lds     #IOSERVER_STACK_TOP
-        sta     BOOTTYPE
+        sta     BOOTDRV
         clr     HddReady
         clr     HddRaw
-        lsla
-        lsla
-        sta     BOOTDRV
+        lsra
+        lsra
+        sta     BOOTTYPE
         clr     MBOX_CMD
         clr     MBOX_STATUS
         clr     LocalKeyValid

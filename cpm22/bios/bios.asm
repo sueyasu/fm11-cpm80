@@ -5,7 +5,7 @@
 ;   BDOS = E400h
 ;   BIOS = F200h
 ;   disk workspace        = F970h-FBE7h
-;   boot drive            = FBF4h (0=A, 4=E, 8=I)
+;   boot drive            = FBF4h (0..8 = A:..I:)
 ;   boot type             = FBF5h (0=2D, 1=2HD, 2=HDD)
 ;   mailbox               = FBF6h-FBFFh
 ;

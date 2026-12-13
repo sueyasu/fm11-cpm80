@@ -288,6 +288,10 @@ test-format: format
 image-compat:
 	$(MAKE) MULTI_SECTOR=0 CONSOLE_IRQ=0 image image8088 imagev20 format
 
-test-variants:
+test-variants: test-boot-drive
 	$(MAKE) MULTI_SECTOR=1 CONSOLE_IRQ=1 test-cache-api test-v20 test-raw-api test-format test-hdd-boot test-hdd-6809
 	$(MAKE) MULTI_SECTOR=0 CONSOLE_IRQ=0 test-cache-api test-v20 test-raw-api test-format test-hdd-boot test-hdd-6809
+
+.PHONY: test-boot-drive
+test-boot-drive:
+	$(PYTHON) tests/check_boot_drive.py
