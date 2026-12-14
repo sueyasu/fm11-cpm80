@@ -28,7 +28,7 @@ it reads records 0 and 1 of cylinder 0/head 0 (256 bytes each) via
 the ROM disk-read entry FF00:001B and jumps to 07C0:0000 at FF00:0393.
 The IPL initializes its own stack and segments, conditionally initializes
 USART0 as the FDD IPL does, and explicitly selects binary LBA / DMA2.
-The original ROM performs device selection via FD23 DIP switches.
+The boot ROM performs device selection via FD23 DIP switches. Attach the hard disk to physical MDC unit 0, enable HDD boot, and set `[DIPSW] boot_drive = 0`. I: refers to HDD0 regardless of the boot medium.
 This ROM/IPL handoff and boot on 8088+Z80 and V20 have been confirmed
 in the FM-11 emulator. No original ROM bytes are included in this repository.
 
@@ -72,7 +72,7 @@ Run DIR and a supplied COM program such as STAT, copy a file on I:,
 then Ctrl-C and confirm it is retained. Test FDD access and WBOOT
 while logged into a mounted FDD separately. For persistence, exit
 after WBOOT and use cpmls -f fm11-cpm80-m2233b on the HDD image.
-SUBMIT uses the actual boot drive I: as before.
+SUBMIT uses the actual boot drive I:.
 
 Use separate images for the two CPU backends; their resident and
 CBIOS code are different. Do not mount the same image concurrently.

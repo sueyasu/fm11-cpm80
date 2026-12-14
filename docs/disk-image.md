@@ -16,6 +16,7 @@ build/images/fm11-cpm80-2hd.raw
 
 Both images are bootable. A:–D: always map to 2D FDDs and E:–H:
 always map to 2HD FDDs, regardless of the boot medium. I: is the HDD.
+Select the physical floppy unit (0..3) using `[DIPSW] boot_drive` and enable the corresponding medium. The initial current drive is the selected physical drive.
 
 ## 2D geometry
 
