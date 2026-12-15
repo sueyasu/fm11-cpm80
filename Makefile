@@ -58,9 +58,11 @@ BIOS_COMMON := include/8080/mailbox.inc cpm22/bios/bios.asm
 BIOS_Z80    := include/z80/fm11.inc cpm22/bios/cpu_z80.asm
 BIOS_INIT_6809 := cpm22/bios/init_z80_6809.asm
 BIOS_INIT_8088 := cpm22/bios/init_z80_8088.asm
+BIOS_RESUME_6809 := cpm22/bios/resume_z80_6809.asm
+BIOS_RESUME_8088 := cpm22/bios/resume_z80_8088.asm
 
-$(Z80_BUILD)/bios.bin: $(BIOS_COMMON) $(BIOS_Z80) $(BIOS_INIT_6809) Makefile | $(Z80_BUILD)
-	cat include/8080/mailbox.inc include/z80/fm11.inc cpm22/bios/bios.asm $(BIOS_INIT_6809) cpm22/bios/cpu_z80.asm > $(Z80_BUILD)/bios.asm
+$(Z80_BUILD)/bios.bin: $(BIOS_COMMON) $(BIOS_Z80) $(BIOS_INIT_6809) $(BIOS_RESUME_6809) Makefile | $(Z80_BUILD)
+	cat include/8080/mailbox.inc include/z80/fm11.inc cpm22/bios/bios.asm $(BIOS_INIT_6809) cpm22/bios/cpu_z80.asm $(BIOS_RESUME_6809) > $(Z80_BUILD)/bios.asm
 	$(ASM8080) $(Z80_BUILD)/bios.asm -o$(basename $@)
 	$(PYTHON) tools/check_binary.py $@ --max-size 0x400 --name "CP/M 2.2 BIOS (F200-F5FF)"
 
@@ -131,8 +133,8 @@ ipl8088: $(I8086_BUILD)/ipl_2d.bin $(I8086_BUILD)/ipl_2hd.bin
 $(I8086_BUILD):
 	mkdir -p $@
 
-$(I8086_BUILD)/bios.bin: $(BIOS_COMMON) $(BIOS_Z80) $(BIOS_INIT_8088) Makefile | $(I8086_BUILD)
-	cat include/8080/mailbox.inc include/z80/fm11.inc cpm22/bios/bios.asm $(BIOS_INIT_8088) cpm22/bios/cpu_z80.asm > $(I8086_BUILD)/bios.asm
+$(I8086_BUILD)/bios.bin: $(BIOS_COMMON) $(BIOS_Z80) $(BIOS_INIT_8088) $(BIOS_RESUME_8088) Makefile | $(I8086_BUILD)
+	cat include/8080/mailbox.inc include/z80/fm11.inc cpm22/bios/bios.asm $(BIOS_INIT_8088) cpm22/bios/cpu_z80.asm $(BIOS_RESUME_8088) > $(I8086_BUILD)/bios.asm
 	$(ASM8080) $(I8086_BUILD)/bios.asm -o$(basename $@)
 	$(PYTHON) tools/check_binary.py $@ --max-size 0x400 --name "8088+Z80 BIOS"
 
@@ -300,5 +302,6 @@ test-boot-drive:
 	$(PYTHON) tests/check_boot_drive.py
 
 .PHONY: test-native-compat
-test-native-compat: ioserver8088 ioserverv20
+test-native-compat: ioserver8088 ioserverv20 bios bios8088
 	$(PYTHON) tests/check_native_compat.py $(I8086_BUILD)/ioserver.bin $(V20_BUILD)/ioserver.bin $(CONSOLE_IRQ)
+	$(PYTHON) tests/check_z80_handoff.py $(I8086_BUILD)/ioserver.bin $(Z80_BUILD)/bios.bin $(I8086_BUILD)/bios.bin

@@ -10,5 +10,4 @@ CPU_IOCALL  DI
         XRA     A
         STA     FM11_CPUCTL     ; stop Z80, resume native main CPU
         NOP                    ; Z80 resumes here
-        EI
-        RET
+
