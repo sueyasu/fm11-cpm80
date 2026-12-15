@@ -5,8 +5,8 @@ ASM8080 ?= asm8080
 LWASM   ?= lwasm
 PYTHON  ?= python3
 
-MULTI_SECTOR ?= 1
-CONSOLE_IRQ ?= $(MULTI_SECTOR)
+MULTI_SECTOR ?= 0
+CONSOLE_IRQ ?= 1
 ifeq ($(filter $(MULTI_SECTOR),0 1),)
 $(error MULTI_SECTOR must be 0 or 1)
 endif
@@ -18,7 +18,7 @@ FD_SUFFIX :=
 ifeq ($(MULTI_SECTOR)$(CONSOLE_IRQ),00)
 BUILD := build/compat
 FD_SUFFIX := -compat
-else ifneq ($(MULTI_SECTOR)$(CONSOLE_IRQ),11)
+else ifneq ($(MULTI_SECTOR)$(CONSOLE_IRQ),01)
 BUILD := build/multi$(MULTI_SECTOR)-irq$(CONSOLE_IRQ)
 FD_SUFFIX := -multi$(MULTI_SECTOR)-irq$(CONSOLE_IRQ)
 endif
@@ -290,10 +290,15 @@ test-format: format
 image-compat:
 	$(MAKE) MULTI_SECTOR=0 CONSOLE_IRQ=0 image image8088 imagev20 format
 
-test-variants: test-boot-drive
+test-variants: test-boot-drive test-native-compat
+	$(MAKE) MULTI_SECTOR=0 CONSOLE_IRQ=1 test-cache-api test-v20 test-raw-api test-format test-hdd-boot test-hdd-6809
 	$(MAKE) MULTI_SECTOR=1 CONSOLE_IRQ=1 test-cache-api test-v20 test-raw-api test-format test-hdd-boot test-hdd-6809
 	$(MAKE) MULTI_SECTOR=0 CONSOLE_IRQ=0 test-cache-api test-v20 test-raw-api test-format test-hdd-boot test-hdd-6809
 
 .PHONY: test-boot-drive
 test-boot-drive:
 	$(PYTHON) tests/check_boot_drive.py
+
+.PHONY: test-native-compat
+test-native-compat: ioserver8088 ioserverv20
+	$(PYTHON) tests/check_native_compat.py $(I8086_BUILD)/ioserver.bin $(V20_BUILD)/ioserver.bin $(CONSOLE_IRQ)

@@ -42,7 +42,7 @@ make imagev20
 
 各FDイメージはD88形式とRAW形式で `build/images/` に生成されます。
 
-旧エミュレータ向けの互換版は `make image-compat` で生成できます。8088＋Z80/V20のみ、`MULTI_SECTOR=0`（シングルセクタDMA）と `CONSOLE_IRQ=0`（ポーリング入力）を適用します。6809＋Z80のコードは変更しません。生成先は `build/compat/images/`、8088/V20のファイル名には `-compat` が付きます。FORMAT.COMも `build/compat/format/FORMAT.COM` に生成されます。詳細は [docs/build.md](docs/build.md) を参照してください。なお、旧エミュレータのCPU切替・V20互換モードに関する既知の問題は別途残ります。
+通常版の8088＋Z80/V20はシングルセクタDMA（`MULTI_SECTOR=0`）とHLTに依存しない割り込み入力（`CONSOLE_IRQ=1`）を使用します。6809＋Z80のコードは変更していません。従来のポーリング入力版は `make image-compat` で `build/compat/images/` に生成できます。比較用のマルチセクタ版は `MULTI_SECTOR=1` で生成できます。詳細は [docs/build.md](docs/build.md) を参照してください。旧エミュレータのCPU切替・V20互換モードに関する既知の問題は別途残ります。
 
 HDDイメージの生成時はモデルを指定できます。
 

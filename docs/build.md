@@ -81,7 +81,8 @@ make MULTI_SECTOR=0 CONSOLE_IRQ=0 image image8088 imagev20 format
 make test-variants
 ```
 
-MULTI_SECTOR defaults to 1; CONSOLE_IRQ defaults to MULTI_SECTOR.
+MULTI_SECTOR defaults to 0; CONSOLE_IRQ defaults to 1.
+The default IRQ FIFO wait uses a portable x86 idle hint instead of HLT.
 The native 8088/V20 IPL, system reload, cache writeback and RAW
 floppy sector operations use single-sector DMA with MULTI_SECTOR=0.
 Validated RAW multi-sector requests are split internally.
@@ -89,8 +90,8 @@ CONSOLE_IRQ=0 selects INKEY2 polling. 6809 code and filenames
 are unchanged, even in the compat directory. HDD data transfers
 and FDD WRITE TRACK are unchanged.
 
-Normal files remain under build; the 00 profile uses build/compat.
-Mixed profiles use build/multi0-irq1 or build/multi1-irq0.
+Normal (01) files remain under build; the 00 profile uses build/compat.
+Optional multi-sector profiles use build/multi1-irq1 or build/multi1-irq0.
 8088/V20 floppy names carry the corresponding profile suffix.
 FORMAT.COM is built separately; use the matching IPL templates.
 Legacy CPU switching and V20 emulation defects are not addressed.

@@ -4,7 +4,7 @@ cpu 8086
 bits 16
 org 0
 %ifndef MULTI_SECTOR
-%define MULTI_SECTOR 1
+%define MULTI_SECTOR 0
 %endif
 %ifndef CONSOLE_IRQ
 %define CONSOLE_IRQ 1

@@ -68,7 +68,8 @@ make test-format
 make image image8088 imagev20
 ```
 
-For the compatibility profile, run
+The default 8088/V20 server splits RAW floppy runs into single-sector
+DMA commands. For the optional polling-input compatibility profile, run
 `make MULTI_SECTOR=0 CONSOLE_IRQ=0 format test-format` and use
 `build/compat/format/FORMAT.COM`. The 8088/V20 server splits RAW runs
 into individual DMA commands; the formatter ABI and 6809 IPLs
