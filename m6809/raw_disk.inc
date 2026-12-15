@@ -36,6 +36,38 @@ RawTransfer
         lda     PhysIs2HD
         cmpa    #2
         lbeq     RawHdd
+        ifeq    MULTI_SECTOR
+* Validate the complete request above; split only FDD READ/WRITE.
+* Keep the public mailbox unchanged and preserve WRITE TRACK length.
+        ldd     MBOX_DMA_H
+        std     WBootDest
+        lda     RawOp
+        cmpa    #MBCMD_RAW_FORMAT
+        beq     RawFdcOnce
+        lda     MBOX_SECTOR_H
+        inca
+        sta     CacheRunCount
+        ldd     #256
+        tst     RawN
+        bne     RawSingleSize
+        ldd     #128
+RawSingleSize
+        std     RawLength
+RawSingleLoop
+        lbsr    RawFdcOnce
+        bcs     RawSingleDone
+        dec     CacheRunCount
+        beq     RawSingleDone
+        ldd     WBootDest
+        addd    RawLength
+        std     WBootDest
+        inc     PhysSector
+        bra     RawSingleLoop
+RawSingleDone
+        rts
+RawFdcOnce
+        lda     PhysIs2HD
+        endc
         tsta
         bne     RawStd
         lbsr    MiniFdcSelect
@@ -54,7 +86,11 @@ RawStd
         clr     DMA1_BANK
 RawFdc
         clr     ,u
+        ifne    MULTI_SECTOR
         ldd     MBOX_DMA_H
+        else
+        ldd     WBootDest
+        endc
         std     ,x
         ldd     RawLength
         std     2,x
@@ -76,12 +112,14 @@ RawStartRead
         lda     #DMA_READ_MODE
 RawStart
         sta     ,u
+        ifne    MULTI_SECTOR
         lda     MBOX_SECTOR_H
         beq     RawIssue
         cmpb    #$F0
         beq     RawIssue
         orb     #$10
 RawIssue
+        endc
         stb     ,y
         tfr     u,x
         lbsr    FcrWait

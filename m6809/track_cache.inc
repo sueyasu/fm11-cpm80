@@ -300,6 +300,17 @@ CfwLoop
         lbsr    FdcWriteCacheRun
         lbra    CfwRunResult
 CfwRun
+        ifeq    MULTI_SECTOR
+* Only HDD runs are coalesced in the normal build.
+        lda     #1
+        sta     CacheRunCount
+        lda     PhysIs2HD
+        cmpa    #2
+        beq     CfwScanHdd
+        lbsr    FdcWriteCacheRun
+        bra     CfwRunResult
+CfwScanHdd
+        endc
         lda     CacheIndex
         pshs    a
         lda     #1
@@ -310,6 +321,7 @@ CfwScan
         bhs     CfwRunReady
         inc     CacheIndex
         lda     CacheIndex
+        ifne    MULTI_SECTOR
         ldb     PhysIs2HD
         beq     CfwScan2D
         cmpb    #1
@@ -322,6 +334,9 @@ CfwScan2D
 CfwScan2HD
         cmpa    #26
 CfwScanLimit
+        else
+        cmpa    #CACHE_MAX_SECTORS
+        endc
         bhs     CfwRunReady
         ldx     #CacheDirtyMap
         lbsr    CacheBit
@@ -333,12 +348,14 @@ CfwRunReady
         puls    a
         sta     CacheIndex
         ldb     CacheRunCount
+        ifne    MULTI_SECTOR
         lda     PhysIs2HD
         cmpa    #2
         beq     CfwRunHdd
         lbsr    FdcWriteCacheRun
         bra     CfwRunResult
 CfwRunHdd
+        endc
         lbsr    HddWriteCacheRun
 CfwRunResult
         lbcs    CfwFail

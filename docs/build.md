@@ -83,11 +83,11 @@ make test-variants
 
 MULTI_SECTOR defaults to 0; CONSOLE_IRQ defaults to 1.
 The default IRQ FIFO wait uses a portable x86 idle hint instead of HLT.
-The native 8088/V20 IPL, system reload, cache writeback and RAW
+The 6809 and native 8088/V20 IPL, system reload, cache writeback and RAW
 floppy sector operations use single-sector DMA with MULTI_SECTOR=0.
 Validated RAW multi-sector requests are split internally.
-CONSOLE_IRQ=0 selects INKEY2 polling. 6809 code and filenames
-are unchanged, even in the compat directory. HDD data transfers
+CONSOLE_IRQ=0 selects INKEY2 polling on 8088/V20 only. The 6809
+CWAI input path and image filenames are unchanged. HDD data transfers
 and FDD WRITE TRACK are unchanged.
 
 Normal (01) files remain under build; the 00 profile uses build/compat.

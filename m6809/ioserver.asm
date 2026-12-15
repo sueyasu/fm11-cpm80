@@ -10,6 +10,9 @@
 * Standard FDC.  A:-D: always map to 2D and E:-H: to 2HD.
 
         include "fm11.inc"
+        ifndef  MULTI_SECTOR
+MULTI_SECTOR equ 0
+        endc
 
 
 TRAMPOLINE_BASE equ    $FE00
@@ -1061,8 +1064,12 @@ FcrSetup
 FcrAddr
         puls    d
         std     ,x
+        ifne    MULTI_SECTOR
         lda     CacheRunCount
         clrb
+        else
+        ldd     #256
+        endc
         std     2,x
         ldb     PhysIs2HD       * 0/1
         ldx     #DMA0_BANK
@@ -1073,11 +1080,13 @@ FcrAddr
         lda     #DMA_WRITE_MODE
         sta     ,x
         lda     #FDC_CMD_WRITESEC
+        ifne    MULTI_SECTOR
         ldb     CacheRunCount
         cmpb    #1
         beq     FcrIssue
         ora     #$10
 FcrIssue
+        endc
         sta     ,y
         lbsr    FcrWait
         bcs     FcrAbort
@@ -1206,6 +1215,7 @@ ReloadSystem
         lda     PhysIs2HD
         cmpa    #2
         beq     ReloadHdd
+        ifne    MULTI_SECTOR
         tsta
         bne     ReloadFloppy
 * 2D first side is always 16 sectors; remaining 6/10 on head 1.
@@ -1222,6 +1232,35 @@ ReloadFloppy
         tfr     u,d
         stb     CacheRunCount
         lbra    FdcBootRun
+        else
+* Use the same single-sector direct DMA path as RAW READ. U is the
+* remaining system sector count; RawFdcOnce uses U for the DMA mode.
+        lda     #MBCMD_RAW_READ
+        sta     RawOp
+        ldd     #256
+        std     RawLength
+ReloadFloppy
+        pshs    u
+        lbsr    RawFdcOnce
+        puls    u
+        bcs     ReloadFail
+        leau    -1,u
+        cmpu    #0
+        beq     ReloadDone
+        ldx     WBootDest
+        leax    256,x
+        stx     WBootDest
+        inc     PhysSector
+        tst     PhysIs2HD
+        bne     ReloadFloppy
+        lda     PhysSector
+        cmpa    #17
+        blo     ReloadFloppy
+        lda     #1
+        sta     PhysSector
+        sta     PhysSide
+        bra     ReloadFloppy
+        endc
 ReloadHdd
         lbsr    HddReadWBoot
         bcs     ReloadFail
@@ -1241,6 +1280,7 @@ ReloadFail
         orcc    #1
         rts
 
+        ifne    MULTI_SECTOR
 * Direct DMA to bank zero, no mapping or bounce copy.
 FdcBootRun
         lda     PhysIs2HD
@@ -1271,6 +1311,7 @@ FbrSetup
         sta     ,x
         lda     #$90
         lbra    FcrIssue
+        endc
 
 MapZ80DmaWindow
         lda     MMR_PAGE_C

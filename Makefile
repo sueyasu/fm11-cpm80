@@ -22,6 +22,7 @@ else ifneq ($(MULTI_SECTOR)$(CONSOLE_IRQ),01)
 BUILD := build/multi$(MULTI_SECTOR)-irq$(CONSOLE_IRQ)
 FD_SUFFIX := -multi$(MULTI_SECTOR)-irq$(CONSOLE_IRQ)
 endif
+LWASM_FLAGS := -DMULTI_SECTOR=$(MULTI_SECTOR)
 NASM_FLAGS := -DMULTI_SECTOR=$(MULTI_SECTOR) -DCONSOLE_IRQ=$(CONSOLE_IRQ)
 Z80_BUILD   := $(BUILD)/z80
 M6809_BUILD := $(BUILD)/m6809
@@ -69,17 +70,17 @@ $(Z80_BUILD)/bios.bin: $(BIOS_COMMON) $(BIOS_Z80) $(BIOS_INIT_6809) $(BIOS_RESUM
 ioserver: $(M6809_BUILD)/ioserver.bin
 
 $(M6809_BUILD)/ioserver.bin: m6809/ioserver.asm m6809/ansi_console.inc m6809/track_cache.inc m6809/hdd.inc m6809/raw_disk.inc include/6809/fm11.inc Makefile | $(M6809_BUILD)
-	$(LWASM) --6809 --format=raw -I include/6809 -I m6809 --list=$(M6809_BUILD)/ioserver.lst --symbols -o $@ $<
+	$(LWASM) $(LWASM_FLAGS) --6809 --format=raw -I include/6809 -I m6809 --list=$(M6809_BUILD)/ioserver.lst --symbols -o $@ $<
 	$(PYTHON) tools/check_binary.py $@ --max-size 0x1800 --name "6809 I/O server disk slot (logical D000-E7FF, physical 10000-117FF)"
 
 ipl: $(M6809_BUILD)/ipl_2d.bin $(M6809_BUILD)/ipl_2hd.bin
 
-$(M6809_BUILD)/ipl_2d.bin: m6809/ipl_2d.asm | $(M6809_BUILD)
-	$(LWASM) --6809 --format=raw --list=$(M6809_BUILD)/ipl_2d.lst --symbols -o $@ $<
+$(M6809_BUILD)/ipl_2d.bin: m6809/ipl_2d.asm Makefile | $(M6809_BUILD)
+	$(LWASM) $(LWASM_FLAGS) --6809 --format=raw --list=$(M6809_BUILD)/ipl_2d.lst --symbols -o $@ $<
 	$(PYTHON) tools/check_binary.py $@ --max-size 0x200 --name "FM-11 2D IPL (0400-05FF)"
 
-$(M6809_BUILD)/ipl_2hd.bin: m6809/ipl_2hd.asm include/6809/fm11.inc | $(M6809_BUILD)
-	$(LWASM) --6809 --format=raw -I include/6809 --list=$(M6809_BUILD)/ipl_2hd.lst --symbols -o $@ $<
+$(M6809_BUILD)/ipl_2hd.bin: m6809/ipl_2hd.asm include/6809/fm11.inc Makefile | $(M6809_BUILD)
+	$(LWASM) $(LWASM_FLAGS) --6809 --format=raw -I include/6809 --list=$(M6809_BUILD)/ipl_2hd.lst --symbols -o $@ $<
 	$(PYTHON) tools/check_binary.py $@ --max-size 0x200 --name "FM-11 2HD IPL (0400-05FF)"
 
 system: $(CPM_BUILD)/system62.bin
@@ -247,7 +248,7 @@ test-hdd-boot: hdd-ipl $(I8086_BUILD)/system62.bin $(I8086_BUILD)/ioserver.bin $
 HDD_6809_IMAGE ?= $(IMAGE_BUILD)/fm11-cpm80-6809-hdd.img
 .PHONY: imagehdd test-hdd-6809
 $(M6809_BUILD)/ipl_hdd.bin: m6809/ipl_hdd.asm include/6809/fm11.inc Makefile | $(M6809_BUILD)
-	$(LWASM) --6809 --format=raw -I include/6809 --list=$(M6809_BUILD)/ipl_hdd.lst --symbols -o $@ $<
+	$(LWASM) $(LWASM_FLAGS) --6809 --format=raw -I include/6809 --list=$(M6809_BUILD)/ipl_hdd.lst --symbols -o $@ $<
 	$(PYTHON) tools/check_binary.py $@ --max-size 0x200 --name "6809 HDD IPL"
 imagehdd: $(M6809_BUILD)/ipl_hdd.bin $(CPM_BUILD)/system62.bin $(M6809_BUILD)/ioserver.bin $(FORMAT_COM)
 	$(PYTHON) tools/mk_hdd_boot.py --cpu 6809 --model $(HDD_MODEL) --ipl $(M6809_BUILD)/ipl_hdd.bin --server $(M6809_BUILD)/ioserver.bin --system $(CPM_BUILD)/system62.bin --commands $(COMMANDS_DIR) --format-com $(FORMAT_COM) $(HDD_6809_IMAGE)
@@ -286,13 +287,13 @@ format: $(FORMAT_BUILD)/FORMAT.COM
 test-format: format
 	$(PYTHON) tests/check_format.py $(FORMAT_BUILD)/FORMAT.COM $(FORMAT_IPLS)
 
-# Compatibility profile: 6809 code is unchanged; native x86 uses single-sector
-# DMA and INKEY2 polling. FORMAT.COM is built from matching IPLs.
+# Compatibility profile: single-sector FDD DMA on all CPUs;
+# native x86 uses INKEY2 polling. FORMAT.COM uses matching IPLs.
 .PHONY: image-compat test-variants
 image-compat:
 	$(MAKE) MULTI_SECTOR=0 CONSOLE_IRQ=0 image image8088 imagev20 format
 
-test-variants: test-boot-drive test-native-compat
+test-variants: test-boot-drive test-native-compat test-6809-dma
 	$(MAKE) MULTI_SECTOR=0 CONSOLE_IRQ=1 test-cache-api test-v20 test-raw-api test-format test-hdd-boot test-hdd-6809
 	$(MAKE) MULTI_SECTOR=1 CONSOLE_IRQ=1 test-cache-api test-v20 test-raw-api test-format test-hdd-boot test-hdd-6809
 	$(MAKE) MULTI_SECTOR=0 CONSOLE_IRQ=0 test-cache-api test-v20 test-raw-api test-format test-hdd-boot test-hdd-6809
@@ -305,3 +306,7 @@ test-boot-drive:
 test-native-compat: ioserver8088 ioserverv20 bios bios8088
 	$(PYTHON) tests/check_native_compat.py $(I8086_BUILD)/ioserver.bin $(V20_BUILD)/ioserver.bin $(CONSOLE_IRQ)
 	$(PYTHON) tests/check_z80_handoff.py $(I8086_BUILD)/ioserver.bin $(Z80_BUILD)/bios.bin $(I8086_BUILD)/bios.bin
+
+.PHONY: test-6809-dma
+test-6809-dma: ioserver ipl
+	$(PYTHON) tests/check_6809_dma.py $(M6809_BUILD) $(MULTI_SECTOR)

@@ -68,12 +68,11 @@ make test-format
 make image image8088 imagev20
 ```
 
-The default 8088/V20 server splits RAW floppy runs into single-sector
+The default 6809 and 8088/V20 servers split RAW floppy runs into single-sector
 DMA commands. For the optional polling-input compatibility profile, run
 `make MULTI_SECTOR=0 CONSOLE_IRQ=0 format test-format` and use
-`build/compat/format/FORMAT.COM`. The 8088/V20 server splits RAW runs
-into individual DMA commands; the formatter ABI and 6809 IPLs
-are unchanged. Image targets automatically include the generated FORMAT.COM from the
+`build/compat/format/FORMAT.COM`. The servers split RAW runs into individual DMA commands;
+the formatter ABI is unchanged. Image targets automatically include the generated FORMAT.COM from the
 matching build profile, overriding any external FORMAT.COM. Do not mix
 normal and compat IPL templates when installing bootable media with /S.
 
