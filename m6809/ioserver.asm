@@ -1035,6 +1035,51 @@ SfrFailAck
 
 * All FDD cache write-back, including mixed-size boot side's bounce path.
 * CacheRunCount is set by CacheFlushWindow. The boot side uses PhysBuf.
+* Retry ordinary cached sector I/O only. The raw FORMAT API stays
+* single-attempt. Never discard dirty data or advance the request on error.
+FdcReadRetry
+        ldx     #MiniFdcReadSector
+        tst     PhysIs2HD
+        beq     FdcRetry
+        ldx     #StdFdcReadSector
+        bra     FdcRetry
+FdcWriteRetry
+        ldx     #FdcWriteCacheRun
+FdcRetry
+        pshs    x
+        lda     #3
+        pshs    a
+FdcRetryLoop
+        clr     FdcLastError
+        jsr     [1,s]
+        bcc     FdcRetryDone
+* Also recover from failed RESTORE/SEEK, before another command.
+        tst     PhysIs2HD
+        bne     FdcRetryHD
+        clr     DMA0_MODE
+        lda     #$D0
+        sta     MINIFDC_STATUS
+        lda     MINIFDC_STATUS
+        lbsr    MiniFdcInvalidateDrive
+        bra     FdcRetryCheck
+FdcRetryHD
+        clr     DMA1_MODE
+        lda     #$D0
+        sta     STDFDC_STATUS
+        lda     STDFDC_STATUS
+        lbsr    StdFdcInvalidateDrive
+FdcRetryCheck
+        lda     FdcLastError
+        bita    #FDC_ST_WRPROT
+        bne     FdcRetryFail
+        dec     ,s
+        bne     FdcRetryLoop
+FdcRetryFail
+        orcc    #1
+FdcRetryDone
+        leas    3,s
+        rts
+
 FdcWriteCacheRun
         lda     PhysIs2HD
         bne     FcrStd
@@ -1131,7 +1176,7 @@ FcrOuter
 FcrPoll
         lda     ,y
         bita    ,s
-        bne     FcrError
+        bne     FcrStatusError
         lda     ,x
         bita    #DMA_COMPLETE
         bne     FcrFinish
@@ -1140,6 +1185,10 @@ FcrPoll
         bne     FcrPoll
         decb
         bne     FcrOuter
+        bra     FcrError
+FcrStatusError
+        anda    ,s
+        sta     FdcLastError
 FcrError
         orcc    #1
         puls    a,u,pc
@@ -1157,7 +1206,7 @@ FcrCount
 FcrIdle
         lda     ,y
         bita    ,s
-        bne     FcrError
+        bne     FcrStatusError
         bita    #FDC_ST_BUSY
         beq     FcrSuccess
         leau    -1,u
@@ -1407,6 +1456,7 @@ TrampolineTemplate
         jmp     ServiceLoop
 TrampolineTemplateEnd
 
+FdcLastError    rmb     1
 MiniCylinder    rmb     4
 StdCylinder     rmb     4
 PhysTrack       rmb     1       * HDD side-track low byte

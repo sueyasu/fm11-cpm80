@@ -215,12 +215,7 @@ RpMiss
         lda     PhysIs2HD
         cmpa    #2
         beq     RpHdd
-        tsta
-        bne     RpHD
-        lbsr    MiniFdcReadSector
-        bra     RpReadDone
-RpHD
-        lbsr    StdFdcReadSector
+        lbsr    FdcReadRetry
         bra     RpReadDone
 RpHdd
         lbsr    HddReadSector
@@ -297,7 +292,7 @@ CfwLoop
         lbsr    CacheLoadSector
         lda     #1
         sta     CacheRunCount
-        lbsr    FdcWriteCacheRun
+        lbsr    FdcWriteRetry
         lbra    CfwRunResult
 CfwRun
         ifeq    MULTI_SECTOR
@@ -307,7 +302,7 @@ CfwRun
         lda     PhysIs2HD
         cmpa    #2
         beq     CfwScanHdd
-        lbsr    FdcWriteCacheRun
+        lbsr    FdcWriteRetry
         bra     CfwRunResult
 CfwScanHdd
         endc
@@ -352,7 +347,7 @@ CfwRunReady
         lda     PhysIs2HD
         cmpa    #2
         beq     CfwRunHdd
-        lbsr    FdcWriteCacheRun
+        lbsr    FdcWriteRetry
         bra     CfwRunResult
 CfwRunHdd
         endc
