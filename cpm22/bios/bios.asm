@@ -105,22 +105,17 @@ BOOT_ALV_CLEAR MVI M,0
 COLD_BANNER  MVI     C,016H
         CALL    LOCAL_CONOUT
         LXI     H,BOOTMSG
-COLD_BANNER_COLD_BANNER_LOOP  MOV     A,M
+; Cold boot selects CRT; fatal WBOOT messages follow the active IOBYTE.
+PRINT_MSG  MOV   A,M
         ORA     A
-        JZ      COLD_BANNER_COLD_BANNER_DONE
+        RZ
         MOV     C,A
-        PUSH    H
-        CALL    LOCAL_CONOUT
-        POP     H
+        ; CONOUT and the mailbox backends preserve HL.
+        CALL    CONOUT
         INX     H
-        JMP     COLD_BANNER_COLD_BANNER_LOOP
-COLD_BANNER_COLD_BANNER_DONE  MVI     C,00DH
-        CALL    LOCAL_CONOUT
-        MVI     C,00AH
-        CALL    LOCAL_CONOUT
-        RET
+        JMP     PRINT_MSG
 
-BOOTMSG  DB      'CP/M-80 v2.2 for FM-11 series.',0
+BOOTMSG  DB      'CP/M-80 v2.2 for FM-11 series.',13,10,0
 
 ; Reload CCP+BDOS from the reserved system tracks on the boot disk.
 ; CP/M page zero byte 0004h is uuuudddd: high nibble = user number,
@@ -139,10 +134,16 @@ BOOTMSG  DB      'CP/M-80 v2.2 for FM-11 series.',0
 WBOOT   LXI     SP,0F960H
         LDA     0004H
         STA     WBOOTINFO
-WBOOT_WBOOT_RETRY  MVI     A,MBCMD_WBOOT
+        ; Sync first to distinguish write-back failure from reload failure.
+        ; WBOOT also resets the clean cache before reloading CCP/BDOS.
+        ; The native transport already applies its bounded retry policy.
+        CALL    CACHE_SYNC
+        LXI     H,WBOOT_FLUSH_MSG
+        JNZ     WBOOT_FATAL
+        MVI     A,MBCMD_WBOOT
         CALL    MBOX_SIMPLE
-        ORA     A
-        JNZ     WBOOT_WBOOT_RETRY  ; retry on boot-media/FDC error
+        LXI     H,WBOOT_LOAD_MSG
+        JNZ     WBOOT_FATAL
 
         LDA     WBOOTINFO
         ANI     00FH
@@ -167,17 +168,11 @@ WBOOT_WBOOT_RETRY  MVI     A,MBCMD_WBOOT
         JMP     WBOOT_SET_OFF
 WBOOT_FLOPPY_OFF LXI B,2
 WBOOT_SET_OFF EQU $
-        PUSH    H
         MOV     H,B
         MOV     L,C
         SHLD    CURTRK
-        POP     H
-        LXI     B,0
-        PUSH    H
-        MOV     H,B
-        MOV     L,C
+        LXI     H,0
         SHLD    CURSEC
-        POP     H
         LXI     H,DIRBUF
         SHLD    CURDMA
         MVI     A,MBCMD_READ
@@ -201,6 +196,15 @@ WBOOT_WBOOT_DRIVE_OK  LDA     WBOOTINFO
         SHLD    CURDMA
         CALL    SETVEC
         JMP     CCPBASE
+
+; WBOOT cannot return an error to BDOS. Preserve dirty data on a failed
+; sync, and never continue after a failed CCP/BDOS reload.
+WBOOT_FATAL CALL    PRINT_MSG
+        DI
+WBOOT_HALT HLT
+        JMP     WBOOT_HALT
+WBOOT_FLUSH_MSG DB 13,10,'Cache flush error',13,10,0
+WBOOT_LOAD_MSG  DB 13,10,'Load error',13,10,0
 
 ; CP/M page-zero ABI:
 ;   0000h-0002h = JP to the BIOS WBOOT jump-table entry
