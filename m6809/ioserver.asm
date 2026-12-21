@@ -148,29 +148,30 @@ ServiceBad
         lbra    ServiceDone
 
 ServiceRead
-        lbsr    ValidateDiskRequest
-        lbcs    ServiceBad
-        lbsr    ResolveLogicalDrive
-        lbcs    ServiceBad
-        lbsr    DecodeLogicalSector
-        lbcs    ServiceBad
-        lbsr    ValidateDmaRange
+        lbsr    ValidateRecordRequest
         lbcs    ServiceBad
         lbsr    ReadPhysical
         lbcs    ServiceBad
         lbsr    CopyReadHalfToDma
         lbcs    ServiceBad
-        bra     ServiceCacheOK
+        lbra    ServiceCacheOK
 
 ServiceWrite
-        lbsr    ValidateDiskRequest
+        lbsr    ValidateRecordRequest
         lbcs    ServiceBad
-        lbsr    ResolveLogicalDrive
-        lbcs    ServiceBad
-        lbsr    DecodeLogicalSector
-        lbcs    ServiceBad
-        lbsr    ValidateDmaRange
-        lbcs    ServiceBad
+        lbsr    FdcCheckWrite
+        bcc     SwWritable
+        cmpa    #2
+        lbne    ServiceBad
+        ldx     #WriteProtectMsg
+SwWpPrint
+        lda     ,x+
+        beq     SwWpDone
+        lbsr    LocalPutC
+        bra     SwWpPrint
+SwWpDone
+        lbra    ServiceBad
+SwWritable
         lda     MBOX_FLAGS
         cmpa    #1
         bne     SwLoad
@@ -664,6 +665,16 @@ LicDone
 
         include "track_cache.inc"
 
+* ResolveLogicalDrive already validates the drive number.
+ValidateRecordRequest
+        lbsr    ResolveLogicalDrive
+        bcs     VrrDone
+        lbsr    DecodeLogicalSector
+        bcs     VrrDone
+        lbra    ValidateDmaRange
+VrrDone
+        rts
+
 ValidateDiskRequest
         lda     MBOX_DRIVE
         cmpa    #8
@@ -776,6 +787,53 @@ FipLoop
         decb
         bne     FipLoop
         rts
+
+* D0 while idle selects Type-I status without moving the head.
+* A=0/1/2 (OK/error/write protected), carry set on error.
+FdcCheckWrite
+        lda     PhysIs2HD
+        cmpa    #2
+        beq     FcwOK
+        ldx     #MINIFDC_STATUS
+        lda     PhysDrive
+        ora     #MINIFDC_MOTOR
+        tst     PhysIs2HD
+        beq     FcwSelect
+        ldx     #STDFDC_STATUS
+        lda     PhysDrive
+FcwSelect
+        sta     5,x
+        ldy     #$FFFF
+FcwIdle
+        lda     ,x
+        bita    #FDC_ST_BUSY
+        beq     FcwProbe
+        leay    -1,y
+        bne     FcwIdle
+        lda     #1
+        orcc    #1
+        rts
+FcwProbe
+        lda     #$D0
+        sta     ,x
+        ldb     #32
+FcwDelay
+        decb
+        bne     FcwDelay
+        lda     ,x
+        bita    #FDC_ST_WRPROT
+        beq     FcwOK
+        lda     #2
+        orcc    #1
+        rts
+FcwOK
+        clra
+        rts
+
+WriteProtectMsg
+        fcb     13,10
+        fcc     "Write protected"
+        fcb     13,10,0
 
 MiniFdcSelect
         clr     DMA0_MODE
