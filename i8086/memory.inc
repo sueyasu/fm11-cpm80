@@ -3,6 +3,7 @@
 ; CBIOS selects bank 1 for its middle 32 KiB window as well.
 NATIVE_SEG equ 0x0400
 NATIVE_SLOT equ 0x1800
+; 1800h..18FFh: DMA scratch, 1900h..1FFFh: private stack.
 NATIVE_STACK_TOP equ 0x2000
 NATIVE_PHYS equ NATIVE_SEG*16
 CACHE_SEG equ 0x0600

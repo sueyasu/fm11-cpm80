@@ -179,6 +179,12 @@ fdc2d_transfer:
 .side_port:
     mov ax,bp                ; original caller DH, not port high byte FDh
     mov al,ah
+    cmp dl,0x34
+    jne .side_ready
+    or ah,ch                 ; C0/H0 is FM; all other tracks MFM
+    jz .side_ready
+    or al,0x40
+.side_ready:
     out dx,al
     inc dx                  ; FD1D: physical drive
     mov al,bl
@@ -245,7 +251,25 @@ fdc2d_transfer:
     cmp byte [fdc_channel],0
     je .check_tc0
     test al,2
-    jz .fail
+    jnz .tc_ok
+    ; FM WRITE TRACK ends at index, before the padded DMA buffer.
+    ; Accept only a successful FDC command with all 26 IDs/data sent.
+    cmp byte [fdc_raw],0
+    je .fail
+    cmp byte [raw_fdc_command],0xf0
+    jne .fail
+    cmp byte [raw_n],0
+    jne .fail
+    mov dx,0x1c
+    xor al,al
+    out dx,al
+    mov dx,0x13
+    in al,dx
+    mov ah,al
+    in al,dx
+    xchg al,ah
+    cmp ax,10900-26*(128+18)-1
+    ja .fail
     jmp .tc_ok
 .check_tc0:
     test al,1
@@ -388,4 +412,6 @@ fdc_run_bank db 0
 fdc_channel db 0
 fdc_attempts db 0
 fdc_cylinder: times 8 db 0xff
-fdc2d_buffer: times 256 db 0
+; Reserve the bottom 256 bytes of the private native stack window.
+; DMA scratch is populated before use; no need to store it on disk.
+fdc2d_buffer equ NATIVE_SLOT

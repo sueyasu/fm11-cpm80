@@ -122,9 +122,48 @@ RawIssue
         endc
         stb     ,y
         tfr     u,x
+        cmpb    #$F0
+        bne     RawWaitDma
+        cmpy    #STDFDC
+        bne     RawWaitDma
+        tst     RawN
+        bne     RawWaitDma
+        bsr     RawWaitFmTrack
+        bra     RawWaitDone
+RawWaitDma
         lbsr    FcrWait
+RawWaitDone
         bcs     RawFdcBad
         bra     RawFdcComplete
+* FM WRITE TRACK ends at index before the padded 10900-byte buffer.
+* Require FDC success and at least the complete 26-sector stream.
+* Preserve U (DMA mode) for cleanup.
+RawWaitFmTrack
+        pshs    u
+        ldu     #8
+RawFmOuter
+        ldx     #$FFFF
+RawFmPoll
+        lda     ,y
+        bita    #FDC_WRITEERR
+        bne     RawFmFail
+        tsta
+        bne     RawFmNext
+        ldd     DMA1_COUNT_H
+        cmpd    #10900-26*(128+18)
+        bls     RawFmOk
+RawFmNext
+        leax    -1,x
+        bne     RawFmPoll
+        leau    -1,u
+        cmpu    #0
+        bne     RawFmOuter
+RawFmFail
+        orcc    #1
+        puls    u,pc
+RawFmOk
+        andcc   #$FE
+        puls    u,pc
 RawFdcComplete
         andcc   #$FE
         bra     RawFdcExit
