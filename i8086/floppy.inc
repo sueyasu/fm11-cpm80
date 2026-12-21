@@ -221,6 +221,9 @@ fdc2d_transfer:
     or al,0x10
 .issue_now:
     out dx,al
+    mov cx,16
+.command_delay:
+    loop .command_delay
 
     ; Poll with the command-specific error mask; AH survives IN AL.
     push bx
@@ -248,34 +251,36 @@ fdc2d_transfer:
 .poll_done:
     pop bx
 
+    call .mask_dma
     mov dx,0x18
-    in al,dx                ; 8237 terminal count (CH0=bit0, CH1=bit1)
-    test bh,1
-    je .check_tc0
-    test al,2
+    in al,dx                ; terminal count, read-to-clear
+    mov cl,[fdc_channel]
+    shr al,cl
+    test al,1
     jnz .tc_ok
-    ; FM WRITE TRACK ends at index, before the padded DMA buffer.
-    ; Accept only a successful FDC command with all 26 IDs/data sent.
+    ; INDEX may terminate WRITE TRACK in any density, not sector I/O.
     cmp byte [fdc_raw],0
     je .fail
     cmp byte [raw_fdc_command],0xf0
     jne .fail
+    mov si,6400-(128+16*338-22)-1
+    mov dx,0x11
+    or cl,cl
+    jz .track_count
+    mov dl,0x13
+    mov si,10900-(128+26*338-22)-1
     cmp byte [raw_n],0
-    jne .fail
-    mov dx,0x1c
+    jne .track_count
+    mov si,10900-4418-1
+.track_count:
     xor al,al
-    out dx,al
-    mov dx,0x13
+    out 0x1c,al
     in al,dx
     mov ah,al
     in al,dx
     xchg al,ah
-    cmp ax,10900-26*(128+18)-1
+    cmp ax,si
     ja .fail
-    jmp .tc_ok
-.check_tc0:
-    test al,1
-    jz .fail
 .tc_ok:
 .mask_dma:
     mov dx,0x1a

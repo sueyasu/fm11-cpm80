@@ -661,7 +661,7 @@ GEOHDD  LDA SPT
         JC GEOFAIL
         RET
 GEOFAIL JMP FAIL
-; WD17xx stream: sync, FE/CHRN/F7, sync, FB/data/F7.
+; MB8877A: real FM/MFM index, sync, address marks, CRC and gaps.
 FORMATONE LXI H,BUFFER
         LXI B,6400
         LDA IODRV
@@ -669,13 +669,45 @@ FORMATONE LXI H,BUFFER
         JC FMTLEN
         LXI B,10900
 FMTLEN  MVI D,4EH
-        CALL FILL
+        LDA NVAL
+        ORA A
+        JNZ FMTPAD
+        MVI D,0FFH
+FMTPAD  CALL FILL
         LXI H,BUFFER
-        MVI A,1
-        STA SECNO
-FMTLOOP LXI B,5
+        LDA NVAL
+        ORA A
+        JZ FMTFMINDEX
+        LXI B,80
+        MVI D,4EH
+        CALL FILL
+        LXI B,12
         MVI D,0
         CALL FILL
+        LXI B,3
+        MVI D,0F6H
+        CALL FILL
+        MVI M,0FCH
+        INX H
+        LXI B,32
+        MVI D,4EH
+        JMP FMTINDEXGAP
+FMTFMINDEX MVI M,0
+        INX H
+        LXI B,40
+        MVI D,0FFH
+        CALL FILL
+        LXI B,6
+        MVI D,0
+        CALL FILL
+        MVI M,0FCH
+        INX H
+        LXI B,12
+        MVI D,0FFH
+FMTINDEXGAP CALL FILL
+        MVI A,1
+        STA SECNO
+FMTLOOP CALL FMTSYNC
         MVI M,0FEH
         INX H
         LDA TRK
@@ -695,9 +727,8 @@ FMTLOOP LXI B,5
         INX H
         MVI M,0F7H
         INX H
-        LXI B,5
-        MVI D,0
-        CALL FILL
+        CALL FMTGAP
+        CALL FMTSYNC
         MVI M,0FBH
         INX H
         PUSH H
@@ -709,6 +740,7 @@ FMTLOOP LXI B,5
         CALL FILL
         MVI M,0F7H
         INX H
+        CALL FMTGAP
         LDA SECNO
         LXI D,SPT
         XCHG
@@ -725,6 +757,26 @@ FMTISSUE MVI A,0AH
         ORA A
         JNZ FAIL
         RET
+FMTSYNC LDA NVAL
+        ORA A
+        JZ FMTSYNCFM
+        LXI B,12
+        MVI D,0
+        CALL FILL
+        LXI B,3
+        MVI D,0F5H
+        JMP FILL
+FMTSYNCFM LXI B,6
+        MVI D,0
+        JMP FILL
+FMTGAP  LDA NVAL
+        ORA A
+        JZ FMTGAPFM
+        LXI B,22
+        MVI D,4EH
+        JMP FILL
+FMTGAPFM LXI B,10
+        MVI D,0FFH
 FILL    MOV M,D
         INX H
         DCX B

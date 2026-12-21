@@ -124,46 +124,62 @@ RawIssue
         tfr     u,x
         cmpb    #$F0
         bne     RawWaitDma
-        cmpy    #STDFDC
-        bne     RawWaitDma
-        tst     RawN
-        bne     RawWaitDma
-        bsr     RawWaitFmTrack
+        bsr     RawWaitTrack
         bra     RawWaitDone
 RawWaitDma
         lbsr    FcrWait
 RawWaitDone
         bcs     RawFdcBad
         bra     RawFdcComplete
-* FM WRITE TRACK ends at index before the padded 10900-byte buffer.
-* Require FDC success and at least the complete 26-sector stream.
-* Preserve U (DMA mode) for cleanup.
-RawWaitFmTrack
+* WRITE TRACK ends at INDEX. Require the final data CRC token, not
+* consumption of gap padding. DMA counts are byte counts on the 6844.
+RawWaitTrack
         pshs    u
         ldu     #8
-RawFmOuter
+        ldb     #16
+RawTrackDelay
+        decb
+        bne     RawTrackDelay
+RawTrackOuter
         ldx     #$FFFF
-RawFmPoll
+RawTrackPoll
         lda     ,y
-        bita    #FDC_WRITEERR
-        bne     RawFmFail
-        tsta
-        bne     RawFmNext
-        ldd     DMA1_COUNT_H
-        cmpd    #10900-26*(128+18)
-        bls     RawFmOk
-RawFmNext
+        bita    #$E4
+        bne     RawTrackFail
+        bita    #3
+        beq     RawTrackCount
         leax    -1,x
-        bne     RawFmPoll
+        bne     RawTrackPoll
         leau    -1,u
         cmpu    #0
-        bne     RawFmOuter
-RawFmFail
+        bne     RawTrackOuter
+RawTrackFail
         orcc    #1
         puls    u,pc
-RawFmOk
+RawTrackCount
+        puls    u
+        lda     ,u
+        clr     ,u
+        cmpy    #STDFDC
+        beq     RawTrackHD
+        ldd     DMA0_COUNT_H
+        cmpd    #6400-(128+16*338-22)
+        bra     RawTrackCheck
+RawTrackHD
+        ldd     DMA1_COUNT_H
+        tst     RawN
+        beq     RawTrackFM
+        cmpd    #10900-(128+26*338-22)
+        bra     RawTrackCheck
+RawTrackFM
+        cmpd    #10900-4418
+RawTrackCheck
+        bhi     RawTrackBad
         andcc   #$FE
-        puls    u,pc
+        rts
+RawTrackBad
+        orcc    #1
+        rts
 RawFdcComplete
         andcc   #$FE
         bra     RawFdcExit
