@@ -170,8 +170,12 @@ read_run:
     out dx,al                 ; sector
     mov dx,FDC_SIDE
     mov ax,di
-    or al,0x40               ; system sectors are MFM (C0/H1 onward)
-    out dx,al                 ; head
+    mov cx,bp
+    or cx,di
+    jz .density_ready         ; C0/H0 sectors 5..26 are still FM
+    or al,0x40                ; C0/H1 and subsequent tracks are MFM
+.density_ready:
+    out dx,al                 ; head and density
     mov dx,DMA_MASK
     mov al,1
     out dx,al                 ; unmask DMA CH1
