@@ -675,16 +675,6 @@ ValidateRecordRequest
 VrrDone
         rts
 
-ValidateDiskRequest
-        lda     MBOX_DRIVE
-        cmpa    #8
-        bhi     VdrBad
-        andcc   #$FE
-        rts
-VdrBad
-        orcc    #$01
-        rts
-
 ResolveLogicalDrive
         lda     MBOX_DRIVE
         cmpa    #8
@@ -1110,7 +1100,7 @@ FcrAddr
 FcrIssue
         endc
         sta     ,y
-        lbsr    FcrWait
+        lbsr    FcrSectorWait
         bcs     FcrAbort
         clr     ,x
         lda     7,y
@@ -1128,6 +1118,10 @@ FcrSelectFail
 * Wait for DEND, zero remaining byte count and FDC idle.
 * B/R is not an error bit. DEND is read-to-clear.
 * X = DMA mode register, Y = FDC status/command register.
+* A=Type II command (READ/WRITE, single or multi). Bit 5 selects WRITE.
+FcrSectorWait
+        bita    #$20
+        bne     FcrWait
 FcrReadWait
         lda     #FDC_READERR
         bra     FcrWaitMask

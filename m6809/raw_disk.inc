@@ -89,15 +89,12 @@ RawFdc
         lda     RawOp
         cmpa    #MBCMD_RAW_READ
         beq     RawStartRead
-        lda     #DMA_WRITE_MODE
         ldb     #FDC_CMD_WRITESEC
-        pshs    a
-        lda     RawOp
         cmpa    #MBCMD_RAW_FORMAT
         bne     RawStartWrite
         ldb     #$F0
 RawStartWrite
-        puls    a
+        lda     #DMA_WRITE_MODE
         bra     RawStart
 RawStartRead
         lda     #DMA_READ_MODE
@@ -118,10 +115,11 @@ RawIssue
         bsr     RawWaitTrack
         bra     RawWaitDone
 RawWaitDma
-        lbsr    FcrWait
+        tfr     b,a
+        lbsr    FcrSectorWait
 RawWaitDone
         bcs     RawFdcBad
-        bra     RawFdcComplete
+        bra     RawFdcExit
 * WRITE TRACK ends at INDEX. Require the final data CRC token, not
 * consumption of gap padding. DMA counts are byte counts on the 6844.
 RawWaitTrack
@@ -171,9 +169,6 @@ RawTrackCheck
 RawTrackBad
         orcc    #1
         rts
-RawFdcComplete
-        andcc   #$FE
-        bra     RawFdcExit
 RawFdcBad
         clr     ,u
         lda     #$D0

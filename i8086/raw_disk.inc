@@ -70,6 +70,7 @@ raw_service:
     jne .issue
     mov byte [raw_fdc_command],0xf0
 .issue:
+    mov byte [disk_raw],1
 %if MULTI_SECTOR
     cmp byte [raw_op],MBCMD_RAW_FORMAT
     je .single_command
@@ -77,14 +78,10 @@ raw_service:
     je .single_command
     or byte [raw_fdc_command],0x10
 .single_command:
-    mov byte [disk_raw],1
     call fdc2d_transfer
-    mov byte [disk_raw],0
-    ret
 %else
     ; Keep the public multi-sector RAW API: split the validated run
     ; into single-sector DMA commands without modifying the mailbox.
-    mov byte [disk_raw],1
     cmp byte [raw_op],MBCMD_RAW_FORMAT
     je .raw_once
     push bp
@@ -111,9 +108,9 @@ raw_service:
 .raw_once:
     call fdc2d_transfer
 .raw_finish:
+%endif
     mov byte [disk_raw],0
     ret
-%endif
 .hdd:
     cmp byte [raw_op],MBCMD_RAW_READ
     je .hread
