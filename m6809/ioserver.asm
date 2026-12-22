@@ -740,8 +740,6 @@ DecodeLogicalSector
         bhs     DlsBad
         cmpb    #64
         bhs     DlsBad
-        ldx     #MINIFDC
-        stx     PhysFdcBase
         clr     PhysSide
         cmpb    #32
         blo     DlsHaveSide
@@ -755,8 +753,6 @@ Dls2HD
         bhs     DlsBad
         cmpb    #104
         bhs     DlsBad
-        ldx     #STDFDC
-        stx     PhysFdcBase
         clr     PhysSide
         cmpb    #52
         blo     DlsHaveSide
@@ -835,324 +831,235 @@ WriteProtectMsg
         fcc     "Write protected"
         fcb     13,10,0
 
-MiniFdcSelect
-        clr     DMA0_MODE
-        lda     PhysDrive
-        anda    #$03
-        ldx     #MiniCylinder
-        leax    a,x
-        ora     #MINIFDC_MOTOR
-        sta     MINIFDC_DRIVE
-        lda     PhysSide
-        anda    #$01
-        sta     MINIFDC_SIDE
-        lda     MINIFDC_IRQ
-        lda     ,x
-        cmpa    #$FF
-        bne     MpsKnown
-        lda     #FDC_CMD_RESTORE
-        sta     MINIFDC_STATUS
-        lbsr    MiniFdcWaitType1
-        bcs     MpsFail
-        lda     MINIFDC_TRACK
-        bne     MpsFail
-        clr     ,x
-MpsKnown
-        lda     ,x
-        sta     MINIFDC_TRACK
-        cmpa    PhysTrack
-        beq     MpsReady
-        lda     PhysTrack
-        sta     MINIFDC_DATA
-        lda     #FDC_CMD_SEEK
-        sta     MINIFDC_STATUS
-        lbsr    MiniFdcWaitType1
-        bcs     MpsFail
-        lda     MINIFDC_TRACK
-        cmpa    PhysTrack
-        bne     MpsFail
-        sta     ,x
-MpsReady
-        lda     PhysSector
-        sta     MINIFDC_SECTOR
-        andcc   #$FE
-        rts
-MpsFail
-        lda     #$FF
-        sta     ,x
-        orcc    #$01
-        rts
-
-MiniFdcInvalidateDrive
-        ldx     #MiniCylinder
-        lda     PhysDrive
-        anda    #$03
-        leax    a,x
-        lda     #$FF
-        sta     ,x
-        rts
-
-MiniFdcWaitType1
-        pshs    x,y
-        ldy     #64
-MftRetry
-        ldx     #$FFFF
-MftWait
-        lda     MINIFDC_STATUS
-        bita    #FDC_ST_BUSY
-        beq     MftDone
-        leax    -1,x
-        bne     MftWait
-        leay    -1,y
-        bne     MftRetry
-        bra     MftFail
-MftDone
-        bita    #FDC_SEEKERR
-        bne     MftFail
-        lda     MINIFDC_IRQ
-        andcc   #$FE
-        puls    x,y,pc
-MftFail
-        lda     MINIFDC_IRQ
-        orcc    #$01
-        puls    x,y,pc
-
-MiniDmaSetupPrivate
-        clr     DMA0_MODE
-        tfr     x,d
-        addd    #IOSERVER_PHYS_DELTA
-        sta     DMA0_ADDR_H
-        stb     DMA0_ADDR_L
-        lda     #$01
-        sta     DMA0_BANK
-        sta     DMA0_COUNT_H
-        clr     DMA0_COUNT_L
-        rts
-
-MiniFdcReadArmed
-        lda     #DMA_READ_MODE
-        sta     DMA0_MODE
-        lda     #FDC_CMD_READSEC
-        sta     MINIFDC_STATUS
-        pshs    b,y
-        ldx     #DMA0_MODE
-        ldy     #MINIFDC_STATUS
-        lbsr    FcrReadWait
-        puls    b,y
-        bcs     MfrFail
-        clr     DMA0_MODE
-        lbsr    MiniFdcInvalidateDrive
-        lda     MINIFDC_IRQ
-        andcc   #$FE
-        rts
-MfrFail
-        clr     DMA0_MODE
-        lda     #$D0
-        sta     MINIFDC_STATUS
-MfrFailAck
-        lda     MINIFDC_IRQ
-        orcc    #$01
-        rts
-
-MiniFdcReadSector
-        lbsr    MiniFdcSelect
-        lbcs    MfrFailAck
-        lda     MINIFDC_IRQ
-        ldx     #PhysBuf
-        lbsr    MiniDmaSetupPrivate
-        bra     MiniFdcReadArmed
-
-StdFdcSelect
-        clr     DMA1_MODE
-        lda     PhysDrive
-        anda    #$03
-        ldx     #StdCylinder
-        leax    a,x
-        sta     STDFDC_DRIVE
-        lda     PhysSide
-        anda    #$01
-        bne     SpsMfm
-        tst     PhysTrack
-        beq     SpsSide
-SpsMfm
-        ora     #$40
-SpsSide
-        sta     STDFDC_SIDE
-        lda     STDFDC_IRQ
-        lda     ,x
-        cmpa    #$FF
-        bne     SpsKnown
-        lda     #FDC_CMD_RESTORE
-        sta     STDFDC_STATUS
-        lbsr    StdFdcWaitType1
-        bcs     SpsFail
-        lda     STDFDC_TRACK
-        bne     SpsFail
-        clr     ,x
-SpsKnown
-        lda     ,x
-        sta     STDFDC_TRACK
-        cmpa    PhysTrack
-        beq     SpsReady
-        lda     PhysTrack
-        sta     STDFDC_DATA
-        lda     #FDC_CMD_SEEK
-        sta     STDFDC_STATUS
-        lbsr    StdFdcWaitType1
-        bcs     SpsFail
-        lda     STDFDC_TRACK
-        cmpa    PhysTrack
-        bne     SpsFail
-        sta     ,x
-SpsReady
-        lda     PhysSector
-        sta     STDFDC_SECTOR
-        andcc   #$FE
-        rts
-SpsFail
-        lda     #$FF
-        sta     ,x
-        orcc    #$01
-        rts
-
-StdFdcInvalidateDrive
-        ldx     #StdCylinder
-        lda     PhysDrive
-        anda    #$03
-        leax    a,x
-        lda     #$FF
-        sta     ,x
-        rts
-
-StdFdcWaitType1
-        pshs    x,y
-        ldy     #64
-SftRetry
-        ldx     #$FFFF
-SftWait
-        lda     STDFDC_STATUS
-        bita    #FDC_ST_BUSY
-        beq     SftDone
-        leax    -1,x
-        bne     SftWait
-        leay    -1,y
-        bne     SftRetry
-        bra     SftFail
-SftDone
-        bita    #FDC_SEEKERR
-        bne     SftFail
-        lda     STDFDC_IRQ
-        andcc   #$FE
-        puls    x,y,pc
-SftFail
-        lda     STDFDC_IRQ
-        orcc    #$01
-        puls    x,y,pc
-
-StdDmaSetupPrivate
-        clr     DMA1_MODE
-        ldx     #PhysBuf
-        tfr     x,d
-        addd    #IOSERVER_PHYS_DELTA
-        sta     DMA1_ADDR_H
-        stb     DMA1_ADDR_L
-        lda     #$01
-        sta     DMA1_BANK
-        sta     DMA1_COUNT_H
-        clr     DMA1_COUNT_L
-        rts
-
-StdFdcReadSector
-        lbsr    StdFdcSelect
-        lbcs    SfrFailAck
-        lbsr    StdFdcInvalidateDrive
-        lda     STDFDC_IRQ
-        lbsr    StdDmaSetupPrivate
-        lda     #DMA_READ_MODE
-        sta     DMA1_MODE
-        lda     #FDC_CMD_READSEC
-        sta     STDFDC_STATUS
-        pshs    b,y
-        ldx     #DMA1_MODE
-        ldy     #STDFDC_STATUS
-        lbsr    FcrReadWait
-        puls    b,y
-        bcs     SfrFail
-        clr     DMA1_MODE
-        lda     STDFDC_IRQ
-        andcc   #$FE
-        rts
-SfrFail
-        clr     DMA1_MODE
-        lda     #$D0
-        sta     STDFDC_STATUS
-SfrFailAck
-        lda     STDFDC_IRQ
-        orcc    #$01
-        rts
-
-* All FDD cache write-back, including mixed-size boot side's bounce path.
-* CacheRunCount is set by CacheFlushWindow. The boot side uses PhysBuf.
-* Retry ordinary cached sector I/O only. The raw FORMAT API stays
-* single-attempt. Never discard dirty data or advance the request on error.
-FdcReadRetry
-        ldx     #MiniFdcReadSector
+* Only drive selection/motor and the mixed-density boot side differ.
+* FdcPorts: X=6844 address/count base, Y=MB8877A register base.
+FdcPorts
+        ldx     #DMA0_ADDR_H
+        ldy     #MINIFDC
         tst     PhysIs2HD
-        beq     FdcRetry
-        ldx     #StdFdcReadSector
-        bra     FdcRetry
-FdcWriteRetry
+        beq     FpDone
+        ldx     #DMA1_ADDR_H
+        ldy     #STDFDC
+FpDone
+        rts
+
+* X=position byte for the selected physical floppy; A=unit number.
+FdcPositionPtr
+        ldx     #MiniCylinder
+        tst     PhysIs2HD
+        beq     FppUnit
+        leax    4,x
+FppUnit
+        lda     PhysDrive
+        anda    #3
+        leax    a,x
+        rts
+
+FdcInvalidateDrive
+        bsr     FdcPositionPtr
+        lda     #$FF
+        sta     ,x
+        rts
+
+* Select and position. Keep B/U; return X=DMA address, Y=FDC base on
+* success, Y=FDC base on failure. DMA is disabled for all Type I commands.
+FdcSelect
+        pshs    b
+        ldb     PhysIs2HD
+        ldx     #DMA0_MODE
+        clr     b,x
+        bsr     FdcPorts
+        bsr     FdcPositionPtr
+        tst     PhysIs2HD
+        bne     FsDrive
+        ora     #MINIFDC_MOTOR
+FsDrive
+        sta     5,y
+        lda     PhysSide
+        anda    #1
+        tst     PhysIs2HD
+        beq     FsSide
+        tsta
+        bne     FsMfm
+        tst     PhysTrack
+        beq     FsSide
+FsMfm
+        ora     #$40
+FsSide
+        sta     4,y
+        lda     7,y
+        lda     ,x
+        cmpa    #$FF
+        bne     FsKnown
+        lda     #FDC_CMD_RESTORE
+        sta     ,y
+        bsr     FdcWaitType1
+        bcs     FsFail
+        lda     1,y
+        bne     FsFail
+        clr     ,x
+FsKnown
+        lda     ,x
+        sta     1,y
+        cmpa    PhysTrack
+        beq     FsReady
+        lda     PhysTrack
+        sta     3,y
+        lda     #FDC_CMD_SEEK
+        sta     ,y
+        bsr     FdcWaitType1
+        bcs     FsFail
+        lda     1,y
+        cmpa    PhysTrack
+        bne     FsFail
+        sta     ,x
+FsReady
+        lda     PhysSector
+        sta     2,y
+        lbsr    FdcPorts
+        andcc   #$FE
+        puls    b,pc
+FsFail
+        lda     #$FF
+        sta     ,x
+        orcc    #1
+        puls    b,pc
+
+* Type I status: INDEX is not DRQ. Preserve X/Y/U.
+FdcWaitType1
+        pshs    x,u
+        ldu     #64
+FwtRetry
+        ldx     #$FFFF
+FwtWait
+        lda     ,y
+        bita    #FDC_ST_BUSY
+        beq     FwtDone
+        leax    -1,x
+        bne     FwtWait
+        leau    -1,u
+        cmpu    #0
+        bne     FwtRetry
+        bra     FwtFail
+FwtDone
+        bita    #FDC_SEEKERR
+        bne     FwtFail
+        lda     7,y
+        andcc   #$FE
+        puls    x,u,pc
+FwtFail
+        lda     7,y
+        orcc    #1
+        puls    x,u,pc
+
+* A=bank, B=channel; set bank and return X=mode register.
+* Works for all three disk DMA channels.
+DmaBankMode
+        ldx     #DMA0_BANK
+        sta     b,x
+        ldx     #DMA0_MODE
+        abx
+        rts
+
+FdcReadSector
+        pshs    b,y
+        lbsr    FdcSelect
+        bcs     FrsFailAck
+* Retain the previous timing of the cylinder-cache invalidation.
+        tst     PhysIs2HD
+        beq     FrsSetup
+        pshs    x
+        lbsr    FdcInvalidateDrive
+        puls    x
+FrsSetup
+        lda     7,y
+        ldd     #PhysBuf+IOSERVER_PHYS_DELTA
+        std     ,x
+        ldd     #256
+        std     2,x
+        ldb     PhysIs2HD
+        lda     #$01
+        bsr     DmaBankMode
+        lda     #DMA_READ_MODE
+        sta     ,x
+        lda     #FDC_CMD_READSEC
+        sta     ,y
+        lbsr    FcrReadWait
+        bcs     FrsFail
+        clr     ,x
+        tst     PhysIs2HD
+        bne     FrsAck
+        lbsr    FdcInvalidateDrive
+FrsAck
+        lda     7,y
+        andcc   #$FE
+        puls    b,y,pc
+FrsFail
+        clr     ,x
+        lda     #$D0
+        sta     ,y
+FrsFailAck
+        lda     7,y
+        orcc    #1
+        puls    b,y,pc
+
+* Retry ordinary cached sector I/O only; raw FORMAT stays single-attempt.
+
+DiskReadRetry
+        ldx     #FdcReadSector
+        lda     PhysIs2HD
+        cmpa    #2
+        bne     DiskRetry
+        ldx     #HddReadSector
+        bra     DiskRetry
+DiskWriteRetry
         ldx     #FdcWriteCacheRun
-FdcRetry
+        lda     PhysIs2HD
+        cmpa    #2
+        bne     DiskRetry
+        ldx     #HddWriteCacheRun
+DiskRetry
         pshs    x
         lda     #3
         pshs    a
-FdcRetryLoop
+DiskRetryLoop
         clr     FdcLastError
+        ldb     CacheRunCount   * HDD write callback needs count on every try
         jsr     [1,s]
-        bcc     FdcRetryDone
-* Also recover from failed RESTORE/SEEK, before another command.
-        tst     PhysIs2HD
-        bne     FdcRetryHD
-        clr     DMA0_MODE
+        bcc     DiskRetryDone
+        lda     PhysIs2HD
+        cmpa    #2
+        beq     DiskRetryHdd
+* FDC: recover also from failed RESTORE/SEEK, even on the last attempt.
+        lbsr    FdcPorts
+        ldx     #DMA0_MODE
+        ldb     PhysIs2HD
+        clr     b,x
         lda     #$D0
-        sta     MINIFDC_STATUS
-        lda     MINIFDC_STATUS
-        lbsr    MiniFdcInvalidateDrive
-        bra     FdcRetryCheck
-FdcRetryHD
-        clr     DMA1_MODE
-        lda     #$D0
-        sta     STDFDC_STATUS
-        lda     STDFDC_STATUS
-        lbsr    StdFdcInvalidateDrive
-FdcRetryCheck
+        sta     ,y
+        lda     ,y
+        lbsr    FdcInvalidateDrive
         lda     FdcLastError
         bita    #FDC_ST_WRPROT
-        bne     FdcRetryFail
+        bne     DiskRetryFail
+        bra     DiskRetryNext
+DiskRetryHdd
+* The MDC result is drained by HddWaitResult. No new command unless
+* command-ready; do not send FDC recovery commands to the MDC.
+        lda     MDC_CMD
+        bita    #$80
+        beq     DiskRetryFail
+DiskRetryNext
         dec     ,s
-        bne     FdcRetryLoop
-FdcRetryFail
+        bne     DiskRetryLoop
+DiskRetryFail
         orcc    #1
-FdcRetryDone
+DiskRetryDone
         leas    3,s
         rts
 
-FdcWriteCacheRun
-        lda     PhysIs2HD
-        bne     FcrStd
-        lbsr    MiniFdcSelect
-        lbcs    FcrSelectFail
-        ldx     #DMA0_ADDR_H
-        ldy     #MINIFDC_STATUS
-        bra     FcrSetup
-FcrStd
-        lbsr    StdFdcSelect
-        lbcs    FcrSelectFail
-        ldx     #DMA1_ADDR_H
-        ldy     #STDFDC_STATUS
-FcrSetup
-        lda     7,y             * acknowledge stale IRQ
+* Cache-window physical sector offset within its DMA bank.
+CacheDmaAddress
         lda     CacheSlot
         lsla
         lsla
@@ -1162,6 +1069,14 @@ FcrSetup
         adda    #((CACHE_PAGE_BASE&$0F)*16)
         adda    CacheIndex
         clrb
+        rts
+
+FdcWriteCacheRun
+        lbsr    FdcSelect
+        lbcs    FcrSelectFail
+FcrSetup
+        lda     7,y             * acknowledge stale IRQ
+        bsr     CacheDmaAddress
         pshs    d
         lda     PhysIs2HD
         cmpa    #1
@@ -1182,11 +1097,8 @@ FcrAddr
         endc
         std     2,x
         ldb     PhysIs2HD       * 0/1
-        ldx     #DMA0_BANK
         lda     #(CACHE_PAGE_BASE/16)
-        sta     b,x
-        ldx     #DMA0_MODE
-        abx
+        lbsr    DmaBankMode
         lda     #DMA_WRITE_MODE
         sta     ,x
         lda     #FDC_CMD_WRITESEC
@@ -1209,12 +1121,7 @@ FcrAbort
         lda     #$D0
         sta     ,y
         lda     7,y
-        lda     PhysIs2HD
-        bne     FcrInvalidateStd
-        lbsr    MiniFdcInvalidateDrive
-        bra     FcrSelectFail
-FcrInvalidateStd
-        lbsr    StdFdcInvalidateDrive
+        lbsr    FdcInvalidateDrive
 FcrSelectFail
         orcc    #1
         rts
@@ -1252,13 +1159,7 @@ FcrError
         puls    a,u,pc
 * DE is read-to-clear: do not return to the DMA polling loop.
 FcrFinish
-        ldu     #DMA0_COUNT_H
-        cmpx    #DMA0_MODE
-        beq     FcrCount
-        ldu     #DMA1_COUNT_H
-FcrCount
-        lda     ,u
-        ora     1,u
+        bsr     DmaRemaining
         bne     FcrError
         ldu     #$FFFF
 FcrIdle
@@ -1274,6 +1175,19 @@ FcrIdle
 FcrSuccess
         andcc   #$FE
         puls    a,u,pc
+
+* X=6844 mode register for CH0/1/2. Z set iff byte count is zero.
+* Does NOT read the read-to-clear DEND latch. Clobbers D/U, not X/Y.
+DmaRemaining
+        tfr     x,d
+        subb    #$50
+        lslb
+        lslb
+        ldu     #DMA0_COUNT_H
+        leau    b,u
+        lda     ,u
+        ora     1,u
+        rts
 
 SrwCopy
         ldd     WBootDest
@@ -1397,18 +1311,8 @@ ReloadFail
         ifne    MULTI_SECTOR
 * Direct DMA to bank zero, no mapping or bounce copy.
 FdcBootRun
-        lda     PhysIs2HD
-        bne     FbrStd
-        lbsr    MiniFdcSelect
+        lbsr    FdcSelect
         bcs     ReloadFail
-        ldx     #DMA0_ADDR_H
-        ldy     #MINIFDC_STATUS
-        bra     FbrSetup
-FbrStd
-        lbsr    StdFdcSelect
-        bcs     ReloadFail
-        ldx     #DMA1_ADDR_H
-        ldy     #STDFDC_STATUS
 FbrSetup
         lda     7,y
         ldd     WBootDest
@@ -1417,10 +1321,8 @@ FbrSetup
         clrb
         std     2,x
         ldb     PhysIs2HD
-        ldx     #DMA0_BANK
-        clr     b,x
-        ldx     #DMA0_MODE
-        abx
+        clra
+        lbsr    DmaBankMode
         lda     #DMA_READ_MODE
         sta     ,x
         lda     #$90
@@ -1521,7 +1423,6 @@ PhysTrack       rmb     1       * HDD side-track low byte
 PhysSide        rmb     1       * HDD side-track high byte
 PhysSector      rmb     1
 PhysHalf        rmb     1
-PhysFdcBase     rmb     2
 PhysDrive       rmb     1
 PhysIs2HD       rmb     1       * 0=2D, 1=2HD, 2=HDD
 WBootDest       rmb     2
@@ -1578,3 +1479,4 @@ HddLba          rmb     3
 HddResult       rmb     10
 * Emit a final byte so the binary-size check includes trailing workspace.
 IoServerEndMarker fcb   0
+

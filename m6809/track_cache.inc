@@ -212,13 +212,7 @@ ReadPhysical
         lbsr    CacheLoadSector
         bra     RpOK
 RpMiss
-        lda     PhysIs2HD
-        cmpa    #2
-        beq     RpHdd
-        lbsr    FdcReadRetry
-        bra     RpReadDone
-RpHdd
-        lbsr    HddReadSector
+        lbsr    DiskReadRetry
 RpReadDone
         bcs     RpDone
         lbsr    CacheStoreSector
@@ -229,7 +223,7 @@ RpDone
 
 * Flush B=window. Preserve caller registers except carry; restore active
 * cache coordinates and physical request on BOTH success and failure.
-* PhysHalf, PhysFdcBase and mailbox fields are not changed.
+* PhysHalf and mailbox fields are not changed.
 CacheFlushWindow
         pshs    a,b,x,y,u
         stb     CacheFlushSlot
@@ -292,7 +286,7 @@ CfwLoop
         lbsr    CacheLoadSector
         lda     #1
         sta     CacheRunCount
-        lbsr    FdcWriteRetry
+        lbsr    DiskWriteRetry
         lbra    CfwRunResult
 CfwRun
         ifeq    MULTI_SECTOR
@@ -302,7 +296,7 @@ CfwRun
         lda     PhysIs2HD
         cmpa    #2
         beq     CfwScanHdd
-        lbsr    FdcWriteRetry
+        lbsr    DiskWriteRetry
         bra     CfwRunResult
 CfwScanHdd
         endc
@@ -342,16 +336,7 @@ CfwScanLimit
 CfwRunReady
         puls    a
         sta     CacheIndex
-        ldb     CacheRunCount
-        ifne    MULTI_SECTOR
-        lda     PhysIs2HD
-        cmpa    #2
-        beq     CfwRunHdd
-        lbsr    FdcWriteRetry
-        bra     CfwRunResult
-CfwRunHdd
-        endc
-        lbsr    HddWriteCacheRun
+        lbsr    DiskWriteRetry
 CfwRunResult
         lbcs    CfwFail
 CfwClearRun
@@ -396,3 +381,4 @@ CacheFlushAll
         lbsr    CacheFlushWindow
 CfaDone
         rts
+

@@ -65,25 +65,16 @@ RawSingleLoop
         bra     RawSingleLoop
 RawSingleDone
         rts
-RawFdcOnce
-        lda     PhysIs2HD
         endc
-        tsta
-        bne     RawStd
-        lbsr    MiniFdcSelect
+RawFdcOnce
+        lbsr    FdcSelect
         lbcs    RawDone
-        ldx     #DMA0_ADDR_H
-        ldy     #MINIFDC
-        ldu     #DMA0_MODE
-        clr     DMA0_BANK
-        bra     RawFdc
-RawStd
-        lbsr    StdFdcSelect
-        lbcs    RawDone
-        ldx     #DMA1_ADDR_H
-        ldy     #STDFDC
-        ldu     #DMA1_MODE
-        clr     DMA1_BANK
+        pshs    x
+        ldb     PhysIs2HD
+        clra
+        lbsr    DmaBankMode
+        tfr     x,u
+        puls    x
 RawFdc
         clr     ,u
         ifne    MULTI_SECTOR
@@ -322,3 +313,4 @@ RawRunStore
 RawDecodeOk
         andcc   #$FE
         rts
+

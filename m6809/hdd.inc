@@ -148,19 +148,11 @@ HddShift
 HddPrivate
         ldd     #PhysBuf+IOSERVER_PHYS_DELTA
         std     DMA2_ADDR_H
-        lda     #1
+        lda     #$01
         sta     DMA2_BANK
         bra     HddDmaCount
 HddCacheAddress
-        lda     CacheSlot
-        lsla
-        lsla
-        lsla
-        lsla
-        lsla
-        adda    #((CACHE_PAGE_BASE&$0F)*16)
-        adda    CacheIndex
-        clrb
+        lbsr    CacheDmaAddress
         std     DMA2_ADDR_H
         lda     #(CACHE_PAGE_BASE/16)
         sta     DMA2_BANK
@@ -196,8 +188,8 @@ HddParamCount
         lda     DMA2_MODE
         bita    #DMA_COMPLETE
         beq     HddIoBad
-        lda     DMA2_COUNT_H
-        ora     DMA2_COUNT_L
+        ldx     #DMA2_MODE
+        lbsr    DmaRemaining
         bne     HddIoBad
         clr     DMA2_MODE
         clr     HddRunCount
@@ -250,3 +242,4 @@ HddModels
         fcb     $16,11
         fdb     8217,4102
         fcb     0
+

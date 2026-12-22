@@ -1,21 +1,20 @@
 ; 8237/FDC transport adapted from fm11-cpm86 8f094f9 (MIT).
 fdc2d_read:
-    mov byte [fdc_run],0
-    mov byte [fdc_raw],0
     mov ah,0x44              ; CH0, single, I/O -> memory
-    jmp fdc2d_transfer
+    jmp short fdc_single
 
 fdc2d_write:
-    mov byte [fdc_run],0
-    mov byte [fdc_raw],0
     mov ah,0x48              ; CH0, single, memory -> I/O
-
+fdc_single:
+    mov byte [fdc_run],0
+    mov byte [disk_raw],0
     jmp short fdc2d_transfer
+
 ; AL=drive, CH=cylinder, CL=sector (1-based), DH=head.
 ; Cache caller supplies physical DMA bank/offset and run length.
 fdc_write_run:
     mov ah,0x48
-    mov byte [fdc_raw],0
+    mov byte [disk_raw],0
 fdc2d_transfer:
     push ax
     push bx
@@ -27,7 +26,6 @@ fdc2d_transfer:
     mov bp,dx                ; preserve head in DH before DX becomes I/O port
 
     mov bx,ax                ; BL=logical drive, BH=8237 CH0 mode
-    mov byte [fdc_channel],0
     cmp bl,8
     jae .invalid
     cmp dh,1
@@ -37,7 +35,6 @@ fdc2d_transfer:
     cmp bl,4
     jb .validate_2d
     sub bl,4                 ; E:..H: -> standard FDC units 0..3
-    mov byte [fdc_channel],1
     inc bh                   ; CH0 mode 44/48 -> CH1 45/49
     cmp ch,77
     jae .invalid
@@ -53,45 +50,17 @@ fdc2d_transfer:
 .invalid:
     jmp .bad               ; 8086 conditional branches have 8-bit reach
 .validated:
-    mov byte [fdc_attempts],3
-    cmp byte [fdc_raw],0
-    je .retry
-    mov byte [fdc_attempts],1 ; no retry of destructive raw operations
-.retry:
-    ; The polling loop consumes CX; keep the original cylinder/sector.
-    push cx
-    call .attempt
-    pop cx
-    jc .retry_failed
+    call disk_retry
     jmp .restore
-.retry_failed:
-    ; Recover from failed positioning as well as failed data transfer.
-    call .mask_dma
-    call fdc_position_index
-    mov byte [fdc_cylinder+si],0xff
-    mov dx,0xfd18
-    test bh,1
-    je .abort
-    mov dl,0x30
-.abort:
-    mov al,0xd0             ; FORCE INTERRUPT, no IRQ
-    out dx,al
-    in al,dx                ; acknowledge pending FDC status
-    dec byte [fdc_attempts]
-    jz .give_up
-    call fdc_wait_idle      ; Type I bit 1 is INDEX, not DRQ
-    jnc .retry
-.give_up:
-    jmp .bad
 
 .attempt:
     ; Type I commands must never run with the selected DMA channel enabled.
-    call .mask_dma
+    call dma_mask
     call fdc_seek
     jnc .positioned
     ret
 .positioned:
-    cmp byte [fdc_raw],0
+    cmp byte [disk_raw],0
     je .private_dma
     mov si,[raw_dma]
     mov di,CPM_SEG/0x1000
@@ -104,10 +73,8 @@ fdc2d_transfer:
     ; Convert the real-mode CS:offset into an 8237 bank:offset address.
     ; 256-byte transfer must not cross a 64 KiB DMA page boundary.
     mov ax,cs
-    mov si,16
-    mul si                   ; DX:AX = CS * 16
-    add ax,fdc2d_buffer
-    adc dx,0
+    mov di,fdc2d_buffer
+    call dma_linear
     cmp ax,0xff00
     jbe .dma_ok
     stc
@@ -126,44 +93,7 @@ fdc2d_transfer:
     xor al,al
     dec ax
 .dma_count_ready:
-    push ax
-
-    mov dx,0x1c             ; reset 8237 address/count flip-flop
-    xor al,al
-    out dx,al
-
-    mov dx,0x10             ; CH0 address=10h, CH1 address=12h
-    test bh,1
-    je .address_port
-    mov dl,0x12
-.address_port:
-    mov ax,si
-    out dx,al
-    mov al,ah
-    out dx,al
-
-    mov dx,0x11             ; CH0 count=11h, CH1 count=13h
-    test bh,1
-    je .count_port
-    mov dl,0x13
-.count_port:
-    pop ax
-    out dx,al
-    mov al,ah
-    out dx,al
-
-    mov dx,0x20             ; CH0 bank=20h, CH1 bank=21h
-    test bh,1
-    je .bank_port
-    mov dl,0x21
-.bank_port:
-    mov ax,di
-    out dx,al
-    mov dx,0x1b             ; transfer direction, selected single mode
-    mov al,bh
-    out dx,al
-    mov dx,0x18             ; discard any previous terminal-count latch
-    in al,dx
+    call dma_program
 
     mov dx,0xfd1a           ; sector register; track set by fdc_seek
     test bh,1
@@ -194,9 +124,7 @@ fdc2d_transfer:
 .drive_ready:
     out dx,al
 
-    mov dx,0x1a             ; unmask selected channel
-    mov al,[fdc_channel]
-    out dx,al
+    call dma_unmask
     mov dx,0xfd18
     test bh,1
     je .command_port
@@ -209,7 +137,7 @@ fdc2d_transfer:
     je .start
     mov ax,0xfca0           ; WRITE SECTOR + Type II write error mask
 .start:
-    cmp byte [fdc_raw],0
+    cmp byte [disk_raw],0
     je .issue
     mov al,[raw_fdc_command]
     cmp al,0xf0
@@ -244,22 +172,16 @@ fdc2d_transfer:
     and al,ah
     test al,0x40            ; write protected (only on write commands)
     jz .fail
-    mov byte [fdc_attempts],1 ; stop after this failure
+    mov byte [disk_attempts],1 ; stop after this failure
 .fail:
     stc                     ; caller masks DMA and aborts
     ret
 .poll_done:
     pop bx
-
-    call .mask_dma
-    mov dx,0x18
-    in al,dx                ; terminal count, read-to-clear
-    mov cl,[fdc_channel]
-    shr al,cl
-    test al,1
+    call dma_terminal
     jnz .tc_ok
     ; INDEX may terminate WRITE TRACK in any density, not sector I/O.
-    cmp byte [fdc_raw],0
+    cmp byte [disk_raw],0
     je .fail
     cmp byte [raw_fdc_command],0xf0
     jne .fail
@@ -282,11 +204,6 @@ fdc2d_transfer:
     cmp ax,si
     ja .fail
 .tc_ok:
-.mask_dma:
-    mov dx,0x1a
-    mov al,4
-    add al,[fdc_channel]
-    out dx,al
     clc
     ret
 .bad:
@@ -319,12 +236,12 @@ fdc_position_index:
 fdc_seek:
     call fdc_position_index
     mov dx,0xfd1d
-    cmp byte [fdc_channel],0
+    test bh,1
     je .select
     mov dl,0x35
 .select:
     mov al,bl
-    cmp byte [fdc_channel],0
+    test bh,1
     jne .motor_ready
     or al,0x80
 .motor_ready:
@@ -407,13 +324,134 @@ fdc_forget_all:
     ret
 
 
-fdc_raw db 0
+; Controller-specific recovery. BH=mode, BL=FDC physical unit.
+; Return DX=FDC status port. Keep original request in CX/BP/BX.
+fdc_recover:
+    call dma_mask
+    call fdc_position_index
+    mov byte [fdc_cylinder+si],0xff
+    mov dx,0xfd18
+    test bh,1
+    jz .abort
+    mov dl,0x30
+.abort:
+    mov al,0xd0
+    out dx,al
+    in al,dx
+    ret
+
+; All 8237 disk channels use the same mode encoding (BH, bits 1:0).
+; AX=segment, DI=offset -> DX:AX=physical address. No DMA I/O.
+dma_linear:
+    mov dx,16
+    mul dx
+    add ax,di
+    adc dx,0
+    ret
+
+; AX=byte count minus one, SI=address, DI=bank; caller masked channel.
+; Preserve BX/CX/SI/DI/BP, clobber AX/DX. Clear stale TC exactly once.
+dma_program:
+    push ax
+    xor al,al
+    out 0x1c,al
+    xor dx,dx
+    mov dl,bh
+    and dl,3
+    shl dl,1
+    add dl,0x10
+    mov ax,si
+    out dx,al
+    mov al,ah
+    out dx,al
+    inc dx
+    pop ax
+    out dx,al
+    mov al,ah
+    out dx,al
+    mov dl,bh
+    and dl,3
+    add dl,0x20
+    mov ax,di
+    out dx,al
+    mov al,bh
+    out 0x1b,al
+    in al,0x18
+    ret
+
+dma_mask:
+    mov al,bh
+    and al,3
+    or al,4
+    out 0x1a,al
+    ret
+
+dma_unmask:
+    mov al,bh
+    and al,3
+    out 0x1a,al
+    ret
+
+; Mask channel, consume TC once, ZF=0 iff selected channel completed.
+; CL=channel number, also used by the FDC WRITE TRACK residual check.
+dma_terminal:
+    call dma_mask
+    in al,0x18
+    mov cl,bh
+    and cl,3
+    shr al,cl
+    test al,1
+    ret
+
+; Common retry counter. Both callbacks preserve BX/BP. The FDC may
+; consume CX and rebuild SI/DI; HDD keeps its computed DMA address.
+; Raw commands are single-attempt; FDC write protect shortens the loop
+; to one failed attempt. Never send FDC recovery commands to the MDC.
+disk_retry:
+    mov byte [disk_attempts],3
+    cmp byte [disk_raw],0
+    je .retry
+    mov byte [disk_attempts],1
+.retry:
+    push cx
+    test bh,2
+    jnz .hdd
+    call fdc2d_transfer.attempt
+    jmp short .result
+.hdd:
+    call hdd_transfer_buffer.attempt
+.result:
+    pop cx
+    jnc .done
+    test bh,2
+    jnz .next
+    call fdc_recover
+.next:
+    dec byte [disk_attempts]
+    jz .bad
+    test bh,2
+    jnz .hdd_ready
+    call fdc_wait_idle
+    jnc .retry
+    jmp short .bad
+.hdd_ready:
+    mov dx,0xfdc0
+    in al,dx
+    test al,0x80
+    jnz .retry
+.bad:
+    stc
+.done:
+    ret
+
+disk_attempts db 0
+
+disk_raw db 0
 fdc_run db 0
 fdc_run_addr dw 0
 fdc_run_bank db 0
-fdc_channel db 0
-fdc_attempts db 0
 fdc_cylinder: times 8 db 0xff
 ; Reserve the bottom 256 bytes of the private native stack window.
 ; DMA scratch is populated before use; no need to store it on disk.
 fdc2d_buffer equ NATIVE_SLOT
+

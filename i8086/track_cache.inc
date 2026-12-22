@@ -409,30 +409,18 @@ cache_disk_run:
 .direct:
     push bx
     push si
-    mov cx,16
-    mul cx
     mov cl,8
     shl bx,cl
-    add ax,bx
-    adc dx,0
+    mov di,bx
+    call dma_linear
     cmp dx,15
     ja .bad_address
     mov [fdc_run_addr],ax
     mov [fdc_run_bank],dl
     mov ax,bp
     mov [fdc_run],al
-    ; cur_track is side-track, cur_sector is a 128-byte record.
-    mov ax,[cur_track]
-    mov dx,ax
-    and dx,1
-    mov dh,dl
-    shr ax,1
-    mov ch,al
-    mov ax,[cur_sector]
-    shr ax,1
-    mov cl,al
-    inc cl
-    mov al,[cur_disk]
+    ; Same physical CHS translation as ordinary sector I/O.
+    call sector_floppy_chs
     call fdc_write_run
     mov byte [fdc_run],0
     pop si
@@ -475,4 +463,5 @@ cache_saved_drive db 0
 cache_saved_track dw 0
 cache_saved_sector dw 0
 cache_write_type db 0
+
 
