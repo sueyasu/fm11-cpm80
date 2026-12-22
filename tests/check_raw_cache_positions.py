@@ -39,8 +39,12 @@ assert "lbsr    CacheInvalidate" in reset_raw09
 assert "FdcInvalidatePositions" not in reset_raw09
 reset09 = cache09.split("\nCacheReset\n", 1)[1].split("\nCacheResetRaw\n", 1)[0]
 assert "lbsr    FdcInvalidatePositions" in reset09
-fdc_success09 = raw09.split("\nRawFdcComplete\n", 1)[1].split("\nRawFdcBad\n", 1)[0]
-assert "FdcInvalidatePositions" not in fdc_success09
+# After REF-3 the carry test branches directly to the common exit.
+# Ensure failed transfers take the invalidation path, and successful
+# transfers bypass it instead of requiring an otherwise unused label.
+fdc_result09 = raw09.split("\nRawWaitDone\n", 1)[1].split("\nRawWaitTrack\n", 1)[0]
+assert re.search(r"(?m)^\s+bcs\s+RawFdcBad\s*\n\s+bra\s+RawFdcExit\s*$", fdc_result09)
+assert "FdcInvalidatePositions" not in fdc_result09
 fdc_fail09 = raw09.split("\nRawFdcBad\n", 1)[1].split("\nRawFdcExit\n", 1)[0]
 assert "lbsr    FdcInvalidatePositions" in fdc_fail09
 fdc_exit09 = raw09.split("\nRawFdcExit\n", 1)[1].split("\nRawHdd\n", 1)[0]
