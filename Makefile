@@ -6,24 +6,20 @@ LWASM   ?= lwasm
 PYTHON  ?= python3
 
 MULTI_SECTOR ?= 0
-CONSOLE_IRQ ?= 1
 ifeq ($(filter $(MULTI_SECTOR),0 1),)
 $(error MULTI_SECTOR must be 0 or 1)
 endif
-ifeq ($(filter $(CONSOLE_IRQ),0 1),)
-$(error CONSOLE_IRQ must be 0 or 1)
+ifneq ($(origin CONSOLE_IRQ),undefined)
+$(error CONSOLE_IRQ has been removed; keyboard IRQ input is always enabled)
 endif
 BUILD := build
 FD_SUFFIX :=
-ifeq ($(MULTI_SECTOR)$(CONSOLE_IRQ),00)
-BUILD := build/compat
-FD_SUFFIX := -compat
-else ifneq ($(MULTI_SECTOR)$(CONSOLE_IRQ),01)
-BUILD := build/multi$(MULTI_SECTOR)-irq$(CONSOLE_IRQ)
-FD_SUFFIX := -multi$(MULTI_SECTOR)-irq$(CONSOLE_IRQ)
+ifeq ($(MULTI_SECTOR),1)
+BUILD := build/multi1
+FD_SUFFIX := -multi1
 endif
 LWASM_FLAGS := -DMULTI_SECTOR=$(MULTI_SECTOR)
-NASM_FLAGS := -DMULTI_SECTOR=$(MULTI_SECTOR) -DCONSOLE_IRQ=$(CONSOLE_IRQ)
+NASM_FLAGS := -DMULTI_SECTOR=$(MULTI_SECTOR)
 Z80_BUILD   := $(BUILD)/z80
 M6809_BUILD := $(BUILD)/m6809
 CPM_BUILD   := $(BUILD)/cpm22
@@ -287,26 +283,22 @@ format: $(FORMAT_BUILD)/FORMAT.COM
 test-format: format
 	$(PYTHON) tests/check_format.py $(FORMAT_BUILD)/FORMAT.COM $(FORMAT_IPLS)
 
-# Compatibility profile: single-sector FDD DMA on all CPUs;
-# native x86 uses INKEY2 polling. FORMAT.COM uses matching IPLs.
-.PHONY: image-compat test-variants
-image-compat:
-	$(MAKE) MULTI_SECTOR=0 CONSOLE_IRQ=0 image image8088 imagev20 format
-
-test-variants: test-boot-drive test-native-compat test-6809-dma
-	$(MAKE) MULTI_SECTOR=0 CONSOLE_IRQ=1 test-cache-api test-v20 test-raw-api test-format test-hdd-boot test-hdd-6809
-	$(MAKE) MULTI_SECTOR=1 CONSOLE_IRQ=1 test-cache-api test-v20 test-raw-api test-format test-hdd-boot test-hdd-6809
-	$(MAKE) MULTI_SECTOR=0 CONSOLE_IRQ=0 test-cache-api test-v20 test-raw-api test-format test-hdd-boot test-hdd-6809
+# Exercise both FDD DMA profiles with the standard keyboard IRQ path.
+.PHONY: test-variants
+test-variants: test-boot-drive
+	$(MAKE) MULTI_SECTOR=0 test-native-irq test-6809-dma test-cache-api test-v20 test-raw-api test-format test-hdd-boot test-hdd-6809
+	$(MAKE) MULTI_SECTOR=1 test-native-irq test-6809-dma test-cache-api test-v20 test-raw-api test-format test-hdd-boot test-hdd-6809
 
 .PHONY: test-boot-drive
 test-boot-drive:
 	$(PYTHON) tests/check_boot_drive.py
 
-.PHONY: test-native-compat
-test-native-compat: ioserver8088 ioserverv20 bios bios8088
-	$(PYTHON) tests/check_native_compat.py $(I8086_BUILD)/ioserver.bin $(V20_BUILD)/ioserver.bin $(CONSOLE_IRQ)
+.PHONY: test-native-irq
+test-native-irq: ioserver8088 ioserverv20 bios bios8088
+	$(PYTHON) tests/check_native_irq.py $(I8086_BUILD)/ioserver.bin $(V20_BUILD)/ioserver.bin
 	$(PYTHON) tests/check_z80_handoff.py $(I8086_BUILD)/ioserver.bin $(Z80_BUILD)/bios.bin $(I8086_BUILD)/bios.bin
 
 .PHONY: test-6809-dma
 test-6809-dma: ioserver ipl
 	$(PYTHON) tests/check_6809_dma.py $(M6809_BUILD) $(MULTI_SECTOR)
+

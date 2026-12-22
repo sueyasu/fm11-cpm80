@@ -175,7 +175,6 @@ local_poll:
     clc
     ret
 .fetch:
-%if CONSOLE_IRQ
     cmp byte [local_irq_enabled],0
     je .legacy
     ; CONST runs with IF=0. Claim a pending event directly as well
@@ -204,7 +203,6 @@ local_poll:
     pop bx
     jmp .done
 .legacy:
-%endif
     xor ah,ah
     mov al,SUB_INKEY2
     call local_subcall
@@ -277,7 +275,6 @@ local_conin:
     jc .error
     cmp byte [local_key_valid],0
     jne .ready
-%if CONSOLE_IRQ
     cmp byte [local_irq_enabled],0
     je .wait
     ; Native server owns the CPU with IF=0. Temporarily accept IRQ3.
@@ -292,7 +289,6 @@ local_conin:
     cli
     mov al,0xff
     out 1,al
-%endif
     jmp .wait
 .ready:
     mov al,[local_key_byte]
@@ -312,7 +308,6 @@ local_seq_second  db 0
 
 ; Install native IRQ3 handler at vector 0Bh. The boot ROM uses the
 ; standard PIC base 08h. Do not enable IF in the 8080 or Z80 guest.
-%if CONSOLE_IRQ
 local_irq_init:
     push ax
     push dx
@@ -419,4 +414,4 @@ local_irq_head db 0
 local_irq_tail db 0
 local_irq_fifo times 32 db 0
 
-%endif
+

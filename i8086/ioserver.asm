@@ -6,9 +6,6 @@ org 0
 %ifndef MULTI_SECTOR
 %define MULTI_SECTOR 0
 %endif
-%ifndef CONSOLE_IRQ
-%define CONSOLE_IRQ 1
-%endif
 %include "i8086/memory.inc"
 %include "i8086/mailbox.inc"
 
@@ -41,9 +38,7 @@ server_cold_init:
     rep stosb
     mov byte [es:MBOX_CMD],0
     mov byte [es:MBOX_STATUS],0
-%if CONSOLE_IRQ
     call local_irq_init
-%endif
     clc
 .done:
     ret
