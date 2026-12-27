@@ -9,7 +9,6 @@ parser = argparse.ArgumentParser()
 parser.add_argument('v20', type=Path)
 parser.add_argument('native', type=Path)
 parser.add_argument('images', type=Path)
-parser.add_argument('--suffix', default='')
 args = parser.parse_args()
 v20, native, images = args.v20, args.native, args.images
 bios = (v20 / "bios.bin").read_bytes()
@@ -25,7 +24,7 @@ for kind, size, system_off, server_off in (
     ("2d", 327680, 0x2000, 0x200),
     ("2hd", 1021696, 0x2700, 0x200),
 ):
-    stem = images / ("fm11-cpm80-v20-" + kind + args.suffix)
+    stem = images / ("fm11-cpm80-v20-" + kind)
     raw = stem.with_suffix(".raw").read_bytes()
     d88 = stem.with_suffix(".d88").read_bytes()
     ipl = (native / ("ipl_" + kind + ".bin")).read_bytes()

@@ -3,9 +3,6 @@
 cpu 8086
 bits 16
 org 0
-%ifndef MULTI_SECTOR
-%define MULTI_SECTOR 0
-%endif
 %include "i8086/memory.inc"
 %include "i8086/mailbox.inc"
 
@@ -189,8 +186,8 @@ reload_system:
     jne .floppy
     jmp reload_hdd_system
 .floppy:
-    mov word [fdc_run_addr],0xdc00
-    mov byte [fdc_run_bank],CPM_SEG/0x1000
+    mov word [fdc_direct_addr],0xdc00
+    mov byte [fdc_direct_bank],CPM_SEG/0x1000
     cmp byte [boot_drive],4
     jae .last
     push cx
@@ -200,7 +197,7 @@ reload_system:
     pop cx
     jc .bad
     sub cx,16
-    mov word [fdc_run_addr],0xec00
+    mov word [fdc_direct_addr],0xec00
     mov dh,1
     jmp short .issue
 .last:
@@ -210,37 +207,26 @@ reload_system:
 .bad:
     ret
 .run:
-%if MULTI_SECTOR
-    mov [fdc_run],cl
-    mov al,[boot_drive]
-    mov ah,0x44
-    mov cx,0x0101
-    mov byte [disk_raw],0
-    call fdc2d_transfer
-    mov byte [fdc_run],0
-    ret
-%else
     ; CHS stays on one side; each DMA transaction transfers 256 bytes.
     push bp
     mov bp,cx
     mov cx,0x0101
-    mov byte [fdc_run],1
+    mov byte [fdc_direct],1
     mov byte [disk_raw],0
 .single:
     mov al,[boot_drive]
     mov ah,0x44
     call fdc2d_transfer
     jc .single_done
-    add word [fdc_run_addr],256
+    add word [fdc_direct_addr],256
     inc cl
     dec bp
     jnz .single
     clc
 .single_done:
-    mov byte [fdc_run],0
+    mov byte [fdc_direct],0
     pop bp
     ret
-%endif
 
 ; HDD system payload follows the resident server slot in cylinder 0.
 ; CX=26 cold / 22 warm. CACHE_RESET has invalidated geometry on WBOOT.

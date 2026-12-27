@@ -337,23 +337,14 @@ cache_flush_window:
 
 ; SI=window, BX=first dirty sector. Return BP=run length, CF=result.
 ; Cache window is physically contiguous; restrict a run to a 64 KiB
-; DMA bank and a maximum of 16 records. No bounce copy for direct disk runs.
+; DMA bank and a maximum of 16 records. No bounce copy for direct disk transfers; only HDD writes can contain multiple sectors.
 cache_disk_run:
     push bx
     mov bp,1
     mov dx,32
     cmp byte [cur_disk],8
     je .scan
-%if MULTI_SECTOR
-    mov dx,16
-    cmp byte [cur_disk],4
-    jb .scan
-    cmp word [cur_track],0
-    je .scanned
-    mov dx,26
-%else
     jmp .scanned
-%endif
 .scan:
     cmp bp,16
     jae .scanned
@@ -415,14 +406,13 @@ cache_disk_run:
     call dma_linear
     cmp dx,15
     ja .bad_address
-    mov [fdc_run_addr],ax
-    mov [fdc_run_bank],dl
-    mov ax,bp
-    mov [fdc_run],al
+    mov [fdc_direct_addr],ax
+    mov [fdc_direct_bank],dl
+    mov byte [fdc_direct],1
     ; Same physical CHS translation as ordinary sector I/O.
     call sector_floppy_chs
-    call fdc_write_run
-    mov byte [fdc_run],0
+    call fdc_write_direct
+    mov byte [fdc_direct],0
     pop si
     pop bx
     ret

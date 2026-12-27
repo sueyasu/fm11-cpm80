@@ -17,9 +17,6 @@
 
                     include   "fm11.inc"
 
-        ifndef  MULTI_SECTOR
-MULTI_SECTOR equ 0
-        endc
 
                     org       $0400
 
@@ -111,7 +108,6 @@ init_mmr            sta       ,x+
                     jmp       IOSERVER_BASE
 
 * D=byte count, X=bank-relative destination. Stay on the selected side.
-                    ifeq      MULTI_SECTOR
 read_run            pshs      d,x
                     ldd       #256
                     cmpx      #IOSERVER_H0_SECTORS*128
@@ -135,19 +131,12 @@ read_advance_done
                     bra       read_run
 read_run_done       rts
 read_sector
-                    else
-read_run
-                    endc
                     clr       >DMA1_MODE
                     stx       >DMA1_ADDR_H
                     std       >DMA1_COUNT_H
                     lda       #DMA_READ_MODE
                     sta       >DMA1_MODE
-                    ifne      MULTI_SECTOR
-                    lda       #$90
-                    else
                     lda       #$80
-                    endc
                     sta       >STDFDC_STATUS
                     ldy       #8
 dma_outer           ldu       #$FFFF

@@ -36,7 +36,6 @@ RawTransfer
         lda     PhysIs2HD
         cmpa    #2
         lbeq     RawHdd
-        ifeq    MULTI_SECTOR
 * Validate the complete request above; split only FDD READ/WRITE.
 * Keep the public mailbox unchanged and preserve WRITE TRACK length.
         ldd     MBOX_DMA_H
@@ -65,7 +64,6 @@ RawSingleLoop
         bra     RawSingleLoop
 RawSingleDone
         rts
-        endc
 RawFdcOnce
         lbsr    FdcSelect
         lbcs    RawDone
@@ -77,11 +75,7 @@ RawFdcOnce
         puls    x
 RawFdc
         clr     ,u
-        ifne    MULTI_SECTOR
-        ldd     MBOX_DMA_H
-        else
         ldd     WBootDest
-        endc
         std     ,x
         ldd     RawLength
         std     2,x
@@ -100,14 +94,6 @@ RawStartRead
         lda     #DMA_READ_MODE
 RawStart
         sta     ,u
-        ifne    MULTI_SECTOR
-        lda     MBOX_SECTOR_H
-        beq     RawIssue
-        cmpb    #$F0
-        beq     RawIssue
-        orb     #$10
-RawIssue
-        endc
         stb     ,y
         tfr     u,x
         cmpb    #$F0

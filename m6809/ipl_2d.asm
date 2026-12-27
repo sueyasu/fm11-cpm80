@@ -14,9 +14,6 @@
 * 2 KiB ($E800-$EFFF) are reserved for its downward-growing stack.
 ********************************************************************
 
-        ifndef  MULTI_SECTOR
-MULTI_SECTOR equ 0
-        endc
 
                     org       $0400
 
@@ -133,7 +130,6 @@ init_mmr            sta       ,x+
                     jmp       IOSERVER_BASE
 
 * D=byte count, X=bank-relative destination. Stay on the selected side.
-                    ifeq      MULTI_SECTOR
 read_run            pshs      d,x
                     ldd       #256
                     lbsr      read_sector
@@ -146,19 +142,12 @@ read_run            pshs      d,x
                     bra       read_run
 read_run_done       rts
 read_sector
-                    else
-read_run
-                    endc
                     clr       >FM11_DMA0_MODE
                     stx       >FM11_DMA0_ADDR_H
                     std       >FM11_DMA0_COUNT_H
                     lda       #DMA_READ_MODE
                     sta       >FM11_DMA0_MODE
-                    ifne      MULTI_SECTOR
-                    lda       #$90
-                    else
                     lda       #$80
-                    endc
                     sta       >FM11_FDC_CMD
                     ldy       #8
 dma_outer           ldu       #$FFFF

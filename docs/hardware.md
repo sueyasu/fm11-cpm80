@@ -94,11 +94,9 @@ While the Z80 is bus master it is responsible for the Z80-side DRAM refresh beha
 The IPL and I/O server check DEND (channel control bit 7) and a zero
 remaining DMA byte count, followed by FDC idle/error status or the MDC
 command result. Bit 6 (B/R) is not an error flag; it may remain set in
-older FM-11 emulators even after a successful multi-sector transfer.
+older FM-11 emulators even after a successful transfer.
 DEND is acknowledged by reading the channel control register, so the
-wait code must not poll it again after observing completion. This does
-not change the multi-sector command, disk layout, or 8237 path used by
-8088/Z80 and V20. A bounded timeout still detects missing completion.
+wait code must not poll it again after observing completion. All FDD sector commands use the single-record mode on every CPU. A bounded timeout still detects missing completion.
 
 ## OPT-4C native console interrupt wait
 

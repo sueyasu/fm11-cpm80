@@ -42,7 +42,7 @@ make imagev20
 
 各FDイメージはD88形式とRAW形式で `build/images/` に生成されます。
 
-全CPU構成で通常版はシングルセクタDMA（`MULTI_SECTOR=0`）を使用します。キー入力は6809＋Z80ではFIRQとCWAI、8088＋Z80/V20ではHLTに依存しないIRQ方式です。比較用のマルチセクタ版は `MULTI_SECTOR=1` で生成できます。詳細は [docs/build.md](docs/build.md) を参照してください。旧エミュレータのCPU切替・V20の8080エミュレーションに関する既知の問題は別途残ります。
+全CPU構成でFDDはシングルセクタDMAを使用します。キー入力は6809＋Z80ではFIRQとCWAI、8088＋Z80/V20ではHLTに依存しないIRQ方式です。詳細は [docs/build.md](docs/build.md) を参照してください。旧エミュレータのCPU切替・V20の8080エミュレーションに関する既知の問題は別途残ります。
 
 HDDイメージの生成時はモデルを指定できます。
 

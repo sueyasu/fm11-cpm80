@@ -4,9 +4,6 @@ cpu 8086
 bits 16
 org 0
 %include "i8086/memory.inc"
-%ifndef MULTI_SECTOR
-%define MULTI_SECTOR 0
-%endif
 
 SER_STATUS equ 0xFD07
 DMA_ADDR   equ 0x12
@@ -74,25 +71,6 @@ boot:
     xor di,di                 ; C0/H0 128-byte sectors
     mov si,5                ; skip ROM-loaded IPL
 .loop:
-%if MULTI_SECTOR
-    ; Determine bytes to end of this side-track, then clip to image end.
-    mov ax,27
-    sub ax,si
-    mov cl,8
-    or bp,bp
-    jnz .size_ready
-    or di,di
-    jnz .size_ready
-    dec cl
-.size_ready:
-    shl ax,cl
-    mov cx,NATIVE_PHYS+NATIVE_SLOT
-    sub cx,bx
-    cmp ax,cx
-    jbe .count_ready
-    mov ax,cx
-.count_ready:
-%else
     mov ax,256
     or bp,bp
     jnz .single_size
@@ -100,18 +78,15 @@ boot:
     jnz .single_size
     mov ax,128
 .single_size:
-%endif
     mov [cs:transfer_bytes],ax
     call read_run
     jc halt
     add bx,[cs:transfer_bytes]
     cmp bx,NATIVE_PHYS+NATIVE_SLOT
     je loaded
-%if !MULTI_SECTOR
     inc si
     cmp si,27
     jb .loop
-%endif
     mov si,1
     inc di
     cmp di,2
@@ -180,11 +155,7 @@ read_run:
     mov al,1
     out dx,al                 ; unmask DMA CH1
     mov dx,FDC_CMD
-%if MULTI_SECTOR
-    mov al,0x90
-%else
     mov al,0x80
-%endif
     out dx,al                 ; FDC READ
     push si
     mov si,8

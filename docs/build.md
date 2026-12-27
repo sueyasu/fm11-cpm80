@@ -72,27 +72,24 @@ images. `make imagehdd`, `make image8088-hdd` and
 checks its embedded IPLs and layout. External COM files can be placed
 in `external/commands/` before creating new images.
 
-## FDD DMA build profiles
+## FDD DMA and tests
 
 ```sh
-make MULTI_SECTOR=1 image image8088 imagev20 format
-make test-variants
+make test
 ```
 
-MULTI_SECTOR defaults to 0 (single-sector DMA). All builds use the same
+All builds use single-sector FDD DMA and the same
 keyboard interrupt path for each CPU: 6809 FIRQ/CWAI or native x86 IRQ
 with a portable idle hint instead of HLT. The no-IRQ compatibility build
 has been removed; the runtime INKEY2 fallback remains available if
 keyboard IRQ initialization fails.
 
 The 6809 and native 8088/V20 IPL, system reload, cache writeback and RAW
-floppy sector operations use single-sector DMA with MULTI_SECTOR=0.
+floppy sector operations use single-sector DMA.
 Validated RAW multi-sector requests are split internally.
 HDD data transfers and FDD WRITE TRACK are unchanged.
 
-Normal files remain under build; the optional multi-sector profile
-uses build/multi1. 8088/V20 floppy names carry the -multi1 suffix.
-FORMAT.COM is built separately for each profile; use matching IPL templates.
+Files remain under build. FORMAT.COM embeds the current IPL templates.
 Legacy CPU switching and V20 emulation defects are not addressed.
 
 Useful individual targets:
@@ -139,6 +136,6 @@ There is no second-stage loader in the active boot path. See
 `docs/coldboot.md` and `docs/disk-image.md` for the exact sector layout.
 
 Boot image targets automatically build and include the matching FORMAT.COM
-(single-sector or multi-sector profile), overriding any external copy. NASM is
+overriding any external copy. NASM is
 required for all boot image targets, including 6809.
 

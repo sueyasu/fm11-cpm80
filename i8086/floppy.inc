@@ -6,13 +6,13 @@ fdc2d_read:
 fdc2d_write:
     mov ah,0x48              ; CH0, single, memory -> I/O
 fdc_single:
-    mov byte [fdc_run],0
+    mov byte [fdc_direct],0
     mov byte [disk_raw],0
     jmp short fdc2d_transfer
 
 ; AL=drive, CH=cylinder, CL=sector (1-based), DH=head.
-; Cache caller supplies physical DMA bank/offset and run length.
-fdc_write_run:
+; Cache caller supplies physical DMA bank/offset for one sector.
+fdc_write_direct:
     mov ah,0x48
     mov byte [disk_raw],0
 fdc2d_transfer:
@@ -68,7 +68,7 @@ fdc2d_transfer:
     dec ax
     jmp .dma_count_ready
 .private_dma:
-    cmp byte [fdc_run],0
+    cmp byte [fdc_direct],0
     jne .cache_dma
     ; Convert the real-mode CS:offset into an 8237 bank:offset address.
     ; 256-byte transfer must not cross a 64 KiB DMA page boundary.
@@ -85,13 +85,11 @@ fdc2d_transfer:
     mov ax,255
     jmp short .dma_count_ready
 .cache_dma:
-    mov si,[fdc_run_addr]
+    mov si,[fdc_direct_addr]
     xor ax,ax
-    mov al,[fdc_run_bank]
+    mov al,[fdc_direct_bank]
     mov di,ax
-    mov ah,[fdc_run]
-    xor al,al
-    dec ax
+    mov ax,255              ; one 256-byte physical sector
 .dma_count_ready:
     call dma_program
 
@@ -144,10 +142,6 @@ fdc2d_transfer:
     jne .issue
     mov ah,0xe4             ; Type III WRITE TRACK
 .issue:
-    cmp byte [fdc_run],1
-    jbe .issue_now
-    or al,0x10
-.issue_now:
     out dx,al
     mov cx,16
 .command_delay:
@@ -447,9 +441,9 @@ disk_retry:
 disk_attempts db 0
 
 disk_raw db 0
-fdc_run db 0
-fdc_run_addr dw 0
-fdc_run_bank db 0
+fdc_direct db 0
+fdc_direct_addr dw 0
+fdc_direct_bank db 0
 fdc_cylinder: times 8 db 0xff
 ; Reserve the bottom 256 bytes of the private native stack window.
 ; DMA scratch is populated before use; no need to store it on disk.

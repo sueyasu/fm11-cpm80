@@ -68,14 +68,12 @@ make test-format
 make image image8088 imagev20
 ```
 
-The default 6809 and 8088/V20 servers split RAW floppy runs into single-sector
+The 6809 and 8088/V20 servers split RAW floppy runs into single-sector
 DMA commands. Keyboard input is always interrupt-driven; the former
 polling-input compatibility profile (CONSOLE_IRQ=0) has been removed.
-The optional multi-sector profile (`make MULTI_SECTOR=1 format
-test-format`) builds `build/multi1/format/FORMAT.COM`; the formatter
-ABI is unchanged. Image targets automatically include the generated FORMAT.COM from the
-matching build profile, overriding any external FORMAT.COM. Do not mix
-single- and multi-sector IPL templates when installing bootable media with /S.
+The formatter ABI is unchanged. Image targets automatically include the
+generated FORMAT.COM with the current single-sector IPL templates, overriding
+any external FORMAT.COM.
 
 All boot image targets require lwasm and NASM to build the six IPL
 templates and automatically include the resulting FORMAT.COM. Existing

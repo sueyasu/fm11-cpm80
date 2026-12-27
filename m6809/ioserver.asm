@@ -10,9 +10,6 @@
 * Standard FDC.  A:-D: always map to 2D and E:-H: to 2HD.
 
         include "fm11.inc"
-        ifndef  MULTI_SECTOR
-MULTI_SECTOR equ 0
-        endc
 
 
 TRAMPOLINE_BASE equ    $FE00
@@ -1079,12 +1076,7 @@ FcrSetup
 FcrAddr
         puls    d
         std     ,x
-        ifne    MULTI_SECTOR
-        lda     CacheRunCount
-        clrb
-        else
         ldd     #256
-        endc
         std     2,x
         ldb     PhysIs2HD       * 0/1
         lda     #(CACHE_PAGE_BASE/16)
@@ -1092,13 +1084,6 @@ FcrAddr
         lda     #DMA_WRITE_MODE
         sta     ,x
         lda     #FDC_CMD_WRITESEC
-        ifne    MULTI_SECTOR
-        ldb     CacheRunCount
-        cmpb    #1
-        beq     FcrIssue
-        ora     #$10
-FcrIssue
-        endc
         sta     ,y
         lbsr    FcrSectorWait
         bcs     FcrAbort
@@ -1237,24 +1222,6 @@ ReloadSystem
         lda     PhysIs2HD
         cmpa    #2
         beq     ReloadHdd
-        ifne    MULTI_SECTOR
-        tsta
-        bne     ReloadFloppy
-* 2D first side is always 16 sectors; remaining 6/10 on head 1.
-        lda     #16
-        sta     CacheRunCount
-        lbsr    FdcBootRun
-        bcs     ReloadFail
-        leau    -16,u
-        lda     #1
-        sta     PhysSide
-        ldd     #CPM_SYSTEM_DEST+$1000
-        std     WBootDest
-ReloadFloppy
-        tfr     u,d
-        stb     CacheRunCount
-        lbra    FdcBootRun
-        else
 * Use the same single-sector direct DMA path as RAW READ. U is the
 * remaining system sector count; RawFdcOnce uses U for the DMA mode.
         lda     #MBCMD_RAW_READ
@@ -1282,7 +1249,6 @@ ReloadFloppy
         sta     PhysSector
         sta     PhysSide
         bra     ReloadFloppy
-        endc
 ReloadHdd
         lbsr    HddReadWBoot
         bcs     ReloadFail
@@ -1302,26 +1268,6 @@ ReloadFail
         orcc    #1
         rts
 
-        ifne    MULTI_SECTOR
-* Direct DMA to bank zero, no mapping or bounce copy.
-FdcBootRun
-        lbsr    FdcSelect
-        bcs     ReloadFail
-FbrSetup
-        lda     7,y
-        ldd     WBootDest
-        std     ,x
-        lda     CacheRunCount
-        clrb
-        std     2,x
-        ldb     PhysIs2HD
-        clra
-        lbsr    DmaBankMode
-        lda     #DMA_READ_MODE
-        sta     ,x
-        lda     #$90
-        lbra    FcrIssue
-        endc
 
 MapZ80DmaWindow
         lda     MMR_PAGE_C
