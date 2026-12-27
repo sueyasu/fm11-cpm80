@@ -37,6 +37,13 @@ start               bra       main
 
 main                orcc      #$50
                     lds       #STAGE1_STACK
+        lda     #1
+        sta     >$FD39
+        lda     #$80
+        sta     >$FD38
+        clr     >$FD39
+        lda     #1
+        sta     >$FD38
 
 * Explicitly home the boot drive before loading cylinder zero.
                     lda       >$FD23
@@ -138,19 +145,15 @@ read_sector
                     sta       >DMA1_MODE
                     lda       #$80
                     sta       >STDFDC_STATUS
-                    ldy       #8
-dma_outer           ldu       #$FFFF
+                    lbsr      DiskTimerStart
 dma_wait            lda       >DMA1_MODE
                     bita      #DMA_COMPLETE
                     bne       dma_done
                     lda       >STDFDC_STATUS
                     bita      #FDC_READERR
                     bne       dma_fail
-                    leau      -1,u
-                    cmpu      #0
-                    bne       dma_wait
-                    leay      -1,y
-                    bne       dma_outer
+                    lbsr      DiskTimerPending
+                    beq       dma_wait
 dma_fail            clr       >DMA1_MODE
                     lda       #$D0
                     sta       >STDFDC_STATUS
@@ -160,15 +163,13 @@ dma_fail            clr       >DMA1_MODE
 dma_done            lda       >DMA1_COUNT_H
                     ora       >DMA1_COUNT_L
                     bne       dma_fail
-                    ldu       #$FFFF
 fdc_finish          lda       >STDFDC_STATUS
                     bita      #FDC_READERR
                     bne       dma_fail
                     bita      #1
                     beq       fdc_idle
-                    leau      -1,u
-                    cmpu      #0
-                    bne       fdc_finish
+                    lbsr      DiskTimerPending
+                    beq       fdc_finish
                     bra       dma_fail
 fdc_idle
                     clr       >DMA1_MODE
@@ -180,13 +181,12 @@ restore_cylinder_zero
                     lda       >STDFDC_IRQ
                     lda       #$0B
                     sta       >STDFDC_STATUS
-                    ldu       #$FFFF
+                    lbsr      DiskTimerStart
 restore_wait        lda       >STDFDC_STATUS
                     bita      #$01
                     beq       restore_done
-                    leau      -1,u
-                    cmpu      #0
-                    bne       restore_wait
+                    lbsr      DiskTimerPending
+                    beq       restore_wait
                     bra       restore_fail
 restore_done        bita      #$90
                     bne       restore_fail
@@ -201,4 +201,17 @@ restore_fail        lda       >STDFDC_IRQ
 
 boot_error          bra       boot_error
 
+* PTM timer 3: 19200 Hz / 8, continuous, no IRQ.
+* Latch 35999 = 15 s. Reload clears old timeout; status bit 2 is sticky.
+DiskTimerStart
+        pshs    cc,d
+        orcc    #$50
+        ldd     #35999
+        std     >$FD3E
+        puls    cc,d,pc
+DiskTimerPending
+        pshs    a
+        lda     >$FD39
+        bita    #4
+        puls    a,pc
                     end       start

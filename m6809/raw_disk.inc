@@ -110,24 +110,19 @@ RawWaitDone
 * consumption of gap padding. DMA counts are byte counts on the 6844.
 RawWaitTrack
         pshs    u
-        ldu     #8
         ldb     #16
 RawTrackDelay
         decb
         bne     RawTrackDelay
-RawTrackOuter
-        ldx     #$FFFF
+        lbsr    DiskTimerStart
 RawTrackPoll
         lda     ,y
         bita    #$E4
         bne     RawTrackFail
         bita    #3
         beq     RawTrackCount
-        leax    -1,x
-        bne     RawTrackPoll
-        leau    -1,u
-        cmpu    #0
-        bne     RawTrackOuter
+        lbsr    DiskTimerPending
+        beq     RawTrackPoll
 RawTrackFail
         orcc    #1
         puls    u,pc

@@ -57,13 +57,13 @@ HddGeoDone
 
 HddWaitResult
         pshs    x
-        ldx     #$FFFF
+        lbsr    DiskTimerStart
 HddWait
         lda     MDC_CMD
         bita    #$40
         bne     HddDrainStart
-        leax    -1,x
-        bne     HddWait
+        lbsr    DiskTimerPending
+        beq     HddWait
         orcc    #1
         puls    x,pc
 HddDrainStart

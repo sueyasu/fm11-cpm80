@@ -786,13 +786,13 @@ FdcCheckWrite
         lda     PhysDrive
 FcwSelect
         sta     5,x
-        ldy     #$FFFF
+        lbsr    DiskTimerStart
 FcwIdle
         lda     ,x
         bita    #FDC_ST_BUSY
         beq     FcwProbe
-        leay    -1,y
-        bne     FcwIdle
+        lbsr    DiskTimerPending
+        beq     FcwIdle
         lda     #1
         orcc    #1
         rts
@@ -915,18 +915,13 @@ FsFail
 * Type I status: INDEX is not DRQ. Preserve X/Y/U.
 FdcWaitType1
         pshs    x,u
-        ldu     #64
-FwtRetry
-        ldx     #$FFFF
+        lbsr    DiskTimerStart
 FwtWait
         lda     ,y
         bita    #FDC_ST_BUSY
         beq     FwtDone
-        leax    -1,x
-        bne     FwtWait
-        leau    -1,u
-        cmpu    #0
-        bne     FwtRetry
+        lbsr    DiskTimerPending
+        beq     FwtWait
         bra     FwtFail
 FwtDone
         bita    #FDC_SEEKERR
@@ -1106,9 +1101,7 @@ FcrWait
         lda     #FDC_WRITEERR
 FcrWaitMask
         pshs    a,u
-        ldb     #8
-FcrOuter
-        ldu     #$FFFF
+        lbsr    DiskTimerStart
 FcrPoll
         lda     ,y
         bita    ,s
@@ -1116,11 +1109,8 @@ FcrPoll
         lda     ,x
         bita    #DMA_COMPLETE
         bne     FcrFinish
-        leau    -1,u
-        cmpu    #0
-        bne     FcrPoll
-        decb
-        bne     FcrOuter
+        lbsr    DiskTimerPending
+        beq     FcrPoll
         bra     FcrError
 FcrStatusError
         anda    ,s
@@ -1132,16 +1122,14 @@ FcrError
 FcrFinish
         bsr     DmaRemaining
         bne     FcrError
-        ldu     #$FFFF
 FcrIdle
         lda     ,y
         bita    ,s
         bne     FcrStatusError
         bita    #FDC_ST_BUSY
         beq     FcrSuccess
-        leau    -1,u
-        cmpu    #0
-        bne     FcrIdle
+        lbsr    DiskTimerPending
+        beq     FcrIdle
         bra     FcrError
 FcrSuccess
         andcc   #$FE
@@ -1337,6 +1325,20 @@ CwhDone
 CwhBad
         orcc    #$01
         rts
+
+* PTM timer 3: 19200 Hz / 8, continuous, no IRQ.
+* Latch 35999 = 15 s. Reload clears old timeout; status bit 2 is sticky.
+DiskTimerStart
+        pshs    cc,d
+        orcc    #$50
+        ldd     #35999
+        std     >$FD3E
+        puls    cc,d,pc
+DiskTimerPending
+        pshs    a
+        lda     >$FD39
+        bita    #4
+        puls    a,pc
 
         include "hdd.inc"
         include "raw_disk.inc"

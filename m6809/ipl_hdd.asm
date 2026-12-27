@@ -4,6 +4,13 @@
         org     $0400
 start   orcc    #$50
         lds     #$2000
+        lda     #1
+        sta     >$FD39
+        lda     #$80
+        sta     >$FD38
+        clr     >$FD39
+        lda     #1
+        sta     >$FD38
         lda     #$20
         sta     MDC_SELECT
         lda     #$11
@@ -74,12 +81,12 @@ fail    clr     DMA2_MODE
 stop    bra     stop
 WaitResult
         pshs    x
-        ldx     #$FFFF
+        lbsr    DiskTimerStart
 wait    lda     MDC_CMD
         bita    #$40
         bne     ready
-        leax    -1,x
-        bne     wait
+        lbsr    DiskTimerPending
+        beq     wait
         orcc    #1
         puls    x,pc
 ready   lda     MDC_DATA
@@ -96,4 +103,17 @@ drain   lda     MDC_DATA
 bad     orcc    #1
         puls    x,pc
 sector  fcb     2
+* PTM timer 3: 19200 Hz / 8, continuous, no IRQ.
+* Latch 35999 = 15 s. Reload clears old timeout; status bit 2 is sticky.
+DiskTimerStart
+        pshs    cc,d
+        orcc    #$50
+        ldd     #35999
+        std     >$FD3E
+        puls    cc,d,pc
+DiskTimerPending
+        pshs    a
+        lda     >$FD39
+        bita    #4
+        puls    a,pc
         end     start

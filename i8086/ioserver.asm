@@ -488,6 +488,33 @@ request_dma dw 0
 cur_disk db 0
 cur_track dw 0
 cur_sector dw 0
+; PTM timer 3: 19200 Hz / 8, 15 s, continuous, no IRQ.
+; Reload clears stale timeout. Preserve registers; pending returns ZF=1.
+disk_timer_start:
+    push ax
+    push dx
+    pushf
+    cli
+    mov dx,0xfd3e
+    mov ax,0x9f8c
+    out dx,al
+    inc dx
+    mov al,ah
+    out dx,al
+    popf
+    pop dx
+    pop ax
+    ret
+disk_timer_pending:
+    push ax
+    push dx
+    mov dx,0xfd39
+    in al,dx
+    test al,4
+    pop dx
+    pop ax
+    ret
+
 %include "i8086/floppy.inc"
 %include "i8086/hdd.inc"
 %include "i8086/local_console.inc"

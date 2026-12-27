@@ -59,6 +59,13 @@ start               bra       main
 
 main                orcc      #$50
                     lds       #STAGE1_STACK
+        lda     #1
+        sta     >$FD39
+        lda     #$80
+        sta     >$FD38
+        clr     >$FD39
+        lda     #1
+        sta     >$FD38
 
 * Boot from the active-low DIP-selected 2D drive.  The first 14 I/O-server sectors are the remainder
 * of T0/H0 after the ROM-loaded IPL; then continue at T0/H1/S1.
@@ -149,19 +156,15 @@ read_sector
                     sta       >FM11_DMA0_MODE
                     lda       #$80
                     sta       >FM11_FDC_CMD
-                    ldy       #8
-dma_outer           ldu       #$FFFF
+                    lbsr      DiskTimerStart
 dma_wait            lda       >FM11_DMA0_MODE
                     bita      #DMA_COMPLETE
                     bne       dma_done
                     lda       >FM11_FDC_CMD
                     bita      #FDC_ERRMASK
                     bne       dma_fail
-                    leau      -1,u
-                    cmpu      #0
-                    bne       dma_wait
-                    leay      -1,y
-                    bne       dma_outer
+                    lbsr      DiskTimerPending
+                    beq       dma_wait
 dma_fail            clr       >FM11_DMA0_MODE
                     lda       #$D0
                     sta       >FM11_FDC_CMD
@@ -171,15 +174,13 @@ dma_fail            clr       >FM11_DMA0_MODE
 dma_done            lda       >FM11_DMA0_COUNT_H
                     ora       >FM11_DMA0_COUNT_L
                     bne       dma_fail
-                    ldu       #$FFFF
 fdc_finish          lda       >FM11_FDC_CMD
                     bita      #FDC_ERRMASK
                     bne       dma_fail
                     bita      #1
                     beq       fdc_idle
-                    leau      -1,u
-                    cmpu      #0
-                    bne       fdc_finish
+                    lbsr      DiskTimerPending
+                    beq       fdc_finish
                     bra       dma_fail
 fdc_idle
                     clr       >FM11_DMA0_MODE
@@ -191,13 +192,12 @@ restore_cylinder_zero
                     lda       >$FD1F
                     lda       #$0B
                     sta       >FM11_FDC_CMD
-                    ldu       #$FFFF
+                    lbsr      DiskTimerStart
 restore_wait        lda       >FM11_FDC_CMD
                     bita      #$01
                     beq       restore_done
-                    leau      -1,u
-                    cmpu      #0
-                    bne       restore_wait
+                    lbsr      DiskTimerPending
+                    beq       restore_wait
                     bra       restore_fail
 restore_done        bita      #$90
                     bne       restore_fail
@@ -212,4 +212,17 @@ restore_fail        lda       >$FD1F
 
 boot_error          bra       boot_error
 
+* PTM timer 3: 19200 Hz / 8, continuous, no IRQ.
+* Latch 35999 = 15 s. Reload clears old timeout; status bit 2 is sticky.
+DiskTimerStart
+        pshs    cc,d
+        orcc    #$50
+        ldd     #35999
+        std     >$FD3E
+        puls    cc,d,pc
+DiskTimerPending
+        pshs    a
+        lda     >$FD39
+        bita    #4
+        puls    a,pc
                     end       start

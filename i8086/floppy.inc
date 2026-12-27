@@ -148,21 +148,16 @@ fdc2d_transfer:
     loop .command_delay
 
     ; Poll with the command-specific error mask; AH survives IN AL.
-    push bx
-    mov bx,8
-.poll_again:
-    mov cx,0xffff
+    call disk_timer_start
 .poll:
     in al,dx
     test al,ah
     jnz .poll_failed
     test al,0x03            ; BUSY or DRQ
     jz .poll_done
-    loop .poll
-    dec bx
-    jnz .poll_again
+    call disk_timer_pending
+    jz .poll
 .poll_failed:
-    pop bx
     and al,ah
     test al,0x40            ; write protected (only on write commands)
     jz .fail
@@ -171,7 +166,6 @@ fdc2d_transfer:
     stc                     ; caller masks DMA and aborts
     ret
 .poll_done:
-    pop bx
     call dma_terminal
     jnz .tc_ok
     ; INDEX may terminate WRITE TRACK in any density, not sector I/O.
@@ -288,24 +282,16 @@ fdc_type1:
     ret
 
 fdc_wait_idle:
-    ; Timed FDC SEEK can exceed two seconds across 76 tracks.
-    ; Use a bounded outer timeout instead of a single 16-bit poll.
-    push bx
-    push cx
-    mov bx,64
-.retry:
-    mov cx,0xffff
+    ; 15-second hardware deadline also covers full-stroke SEEK.
+    call disk_timer_start
 .poll:
     in al,dx
     test al,1
-    jz .done                 ; TEST clears CF
-    loop .poll
-    dec bx
-    jnz .retry
+    jz .done
+    call disk_timer_pending
+    jz .poll
     stc
 .done:
-    pop cx
-    pop bx
     ret
 
 ; Cold init and cache reset/media login must forget hardware positions.

@@ -71,3 +71,24 @@ assert "call fdc_seek" in transfer and "fdc_forget_all" not in transfer
 assert "fdc_cylinder" not in transfer
 assert "mov byte [fdc_cylinder+si],0xff" in routine(floppy, "fdc_recover")
 print("PASS: ordinary 2D/2HD reads and writes retain cylinders; failures invalidate the selected drive")
+
+# All serialized disk polling uses PTM timer 3, not CPU iteration budgets.
+for arch, boot_paths in (
+    ("m6809", ("ipl_2d.asm", "ipl_2hd.asm", "ipl_hdd.asm")),
+    ("i8086", ("ipl_2d.asm", "ipl_2hd.asm", "ipl_hdd.asm")),
+):
+    for name in boot_paths:
+        boot = Path(arch, name).read_text()
+        if arch == "m6809":
+            assert "DiskTimerStart" in boot and "DiskTimerPending" in boot
+            assert "#35999" in boot and ">$FD3E" in boot and ">$FD39" in boot
+        else:
+            assert "disk_timer_start" in boot and "disk_timer_pending" in boot
+            assert "0x9f8c" in boot and "0xfd3e" in boot and "0xfd39" in boot
+for name in ("ioserver.asm", "hdd.inc", "raw_disk.inc"):
+    disk = Path("m6809", name).read_text()
+    assert "DiskTimerStart" in disk and "DiskTimerPending" in disk
+for name in ("ioserver.asm", "floppy.inc", "hdd.inc", "hdd_boot_io.inc"):
+    disk = Path("i8086", name).read_text()
+    assert "disk_timer_start" in disk and "disk_timer_pending" in disk
+print("PASS: PTM deadlines for boot, positioning, DMA and HDD result waits")
