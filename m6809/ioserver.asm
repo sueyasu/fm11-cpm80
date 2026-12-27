@@ -400,22 +400,15 @@ LocalPutC
         lda     #SUB_CHAR_OUT
 LpcStart
         pshs    a,b,x
-        ldx     #SUB_WAIT_MAX
-LpcWaitReady
-        lda     >CPUCTL
-        bpl     LpcHalt
-        leax    -1,x
-        bne     LpcWaitReady
-        lbra    LpcFail
+        clrb
+        lbsr    LpcWait
+        lbcs    LpcFail
 LpcHalt
         lda     #SUB_HALT
         sta     >CPUCTL
-        ldx     #SUB_WAIT_MAX
-LpcWaitHalt
-        lda     >CPUCTL
-        bmi     LpcInstall
-        leax    -1,x
-        bne     LpcWaitHalt
+        ldb     #SUB_HALT
+        lbsr    LpcWait
+        bcc     LpcInstall
         clr     >CPUCTL
         lbra    LpcFail
 LpcInstall
@@ -455,12 +448,9 @@ LpcRectPayload
         bra     LpcCopy
 LpcRelease
         clr     >CPUCTL
-        ldx     #SUB_WAIT_MAX
-LpcWaitDone
-        lda     >CPUCTL
-        bpl     LpcDone
-        leax    -1,x
-        bne     LpcWaitDone
+        clrb
+        lbsr    LpcWait
+        bcc     LpcDone
 LpcFail
         leas    4,s
         orcc    #$01
@@ -469,6 +459,26 @@ LpcDone
         leas    4,s
         andcc   #$FE
         puls    a,b,x,y,pc
+
+* B=expected bit 7 (0=ready/done, $80=halted). CF=timeout.
+* Disk and console requests are serialized; T3 is shared with disk waits.
+LpcWait
+        pshs    b
+        lda     >CPUCTL
+        eora    ,s
+        bpl     LpcWaitOk
+        lbsr    SubTimerStart
+LpcWaitPoll
+        lda     >CPUCTL
+        eora    ,s
+        bpl     LpcWaitOk
+        lbsr    DiskTimerPending
+        beq     LpcWaitPoll
+        orcc    #$01
+        puls    b,pc
+LpcWaitOk
+        andcc   #$FE
+        puls    b,pc
 
         include "ansi_console.inc"
 
@@ -1330,8 +1340,13 @@ CwhBad
 * Latch 35999 = 15 s. Reload clears old timeout; status bit 2 is sticky.
 DiskTimerStart
         pshs    cc,d
-        orcc    #$50
         ldd     #35999
+        bra     TimerLoad
+SubTimerStart
+        pshs    cc,d
+        ldd     #1199           * 1200 ticks / 2400 Hz = 0.5 s
+TimerLoad
+        orcc    #$50
         std     >$FD3E
         puls    cc,d,pc
 DiskTimerPending

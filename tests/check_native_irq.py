@@ -18,6 +18,21 @@ assert "CONSOLE_IRQ" not in local
 server = Path("i8086/ioserver.asm").read_text()
 assert "CONSOLE_IRQ" not in server
 assert "call local_irq_init" in server
+# READY, HALT and DONE all share a real-time, half-second PTM deadline.
+sub = local.split("local_subcall:", 1)[1].split("sub_wait:", 1)[0]
+assert sub.count("call sub_wait") == 3 and "mov cx,0xffff" not in sub
+assert "jnc .install\n    xor al,al\n    out dx,al" in sub  # release on HALT failure
+wait_sub = local.split("sub_wait:", 1)[1].split(".ok:", 1)[0]
+assert "call sub_timer_start" in wait_sub and "call disk_timer_pending" in wait_sub
+assert "mov ax,0xaf04" in server and "mov ax,0x9f8c" in server
+server09 = Path("m6809/ioserver.asm").read_text()
+sub09 = server09.split("\nLpcStart\n", 1)[1].split("\nLpcWait\n", 1)[0]
+assert sub09.count("lbsr    LpcWait") == 3 and "SUB_WAIT_MAX" not in sub09
+assert "bcc     LpcInstall\n        clr     >CPUCTL" in sub09
+wait09 = server09.split("\nLpcWait\n", 1)[1].split("\nLpcWaitOk\n", 1)[0]
+assert "lbsr    SubTimerStart" in wait09 and "lbsr    DiskTimerPending" in wait09
+assert "ldd     #1199" in server09 and "ldd     #35999" in server09
+
 wait = local.split("local_conin:", 1)[1].split("local_key_valid   db", 1)[0]
 assert "\n    hlt" not in wait.lower()
 assert "mov al,0xf7\n    out 1,al\n    sti\n    nop" in wait

@@ -52,7 +52,6 @@ FM11_SUB_SHARED equ     $FC80
 SUB_CHAR_OUT    equ     $12
 SUB_INKEY2      equ     $2D
 SUB_HALT        equ     $80
-SUB_WAIT_MAX    equ     $FFFF
 
 * FM-11 4 KiB memory mapper.  Reserve logical $D000-$EFFF as an 8 KiB
 * resident window for the I/O server: MMR13 maps physical $10000-$10FFF and
