@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check that raw FORMAT/verify does not forget FDC head position per sector."""
+"""Check cylinder retention for ordinary I/O and raw FORMAT/verify."""
 from pathlib import Path
 import re
 
@@ -50,3 +50,24 @@ assert "lbsr    FdcInvalidatePositions" in fdc_fail09
 fdc_exit09 = raw09.split("\nRawFdcExit\n", 1)[1].split("\nRawHdd\n", 1)[0]
 assert "FdcInvalidatePositions" not in fdc_exit09
 print("PASS: 6809 and 8088/V20 RAW FORMAT/verify retain head position; CACHE_RESET unchanged")
+
+# Ordinary READ/WRITE must retain the position established by FdcSelect
+# for both controllers. Only failure recovery may invalidate the drive.
+io09 = Path("m6809/ioserver.asm").read_text()
+read09 = io09.split("\nFdcReadSector\n", 1)[1].split("\nFrsFail\n", 1)[0]
+assert "lbsr    FdcSelect" in read09
+assert "lbsr    FcrReadWait" in read09
+assert "FdcInvalidateDrive" not in read09
+assert "FdcInvalidatePositions" not in read09
+write09 = io09.split("\nFdcWriteCacheRun\n", 1)[1].split("\nFcrAbort\n", 1)[0]
+assert "FdcInvalidateDrive" not in write09
+assert "FdcInvalidatePositions" not in write09
+retry09 = io09.split("\nDiskRetryLoop\n", 1)[1].split("\nDiskRetryHdd\n", 1)[0]
+assert re.search(r"(?m)^\s+bcc\s+DiskRetryDone\s*$", retry09)
+assert "lbsr    FdcInvalidateDrive" in retry09
+floppy = Path("i8086/floppy.inc").read_text()
+transfer = routine(floppy, "fdc2d_transfer")
+assert "call fdc_seek" in transfer and "fdc_forget_all" not in transfer
+assert "fdc_cylinder" not in transfer
+assert "mov byte [fdc_cylinder+si],0xff" in routine(floppy, "fdc_recover")
+print("PASS: ordinary 2D/2HD reads and writes retain cylinders; failures invalidate the selected drive")

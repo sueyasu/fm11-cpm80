@@ -24,7 +24,7 @@ Drive I: uses MDC DMA channel 2 with 24-bit physical LBA addressing. Drive lette
 
 ## Physical floppy positioning
 
-The 6809 I/O server maintains independent cylinder positions for the four Mini FDC and four Standard FDC drives. Before physical reads and writes it disables the corresponding DMA channel, restores an unknown drive, restores the controller TRACK register from the selected drive's saved position, and issues SEEK only when the requested cylinder differs. Failed positioning or physical I/O invalidates that drive's position. Cold and warm boot invalidate all positions; system reload uses the same physical selection path as normal I/O. Both disk IPLs explicitly RESTORE cylinder zero before loading the resident server. The Z80 BIOS mailbox and logical geometry are unchanged.
+The 6809 I/O server maintains independent cylinder positions for the four Mini FDC and four Standard FDC drives. Before physical reads and writes it disables the corresponding DMA channel, restores an unknown drive, restores the controller TRACK register from the selected drive's saved position, and issues SEEK only when the requested cylinder differs. Successful single-sector reads and writes retain this position, regardless of controller or CPU; neither changes the physical cylinder. Failed positioning or physical I/O invalidates that drive's position. Cold and warm boot invalidate all positions; system reload uses the same physical selection path as normal I/O. Both disk IPLs explicitly RESTORE cylinder zero before loading the resident server. The Z80 BIOS mailbox and logical geometry are unchanged.
 
 ## Cache synchronization
 

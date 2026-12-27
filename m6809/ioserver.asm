@@ -952,13 +952,9 @@ FdcReadSector
         pshs    b,y
         lbsr    FdcSelect
         bcs     FrsFailAck
-* Retain the previous timing of the cylinder-cache invalidation.
-        tst     PhysIs2HD
-        beq     FrsSetup
-        pshs    x
-        lbsr    FdcInvalidateDrive
-        puls    x
-FrsSetup
+* Successful Type II reads do not move the head. Keep the cylinder
+* established by FdcSelect, just as for WRITE and raw sector I/O.
+* DiskRetry invalidates the selected drive on any failed transfer.
         lda     7,y
         ldd     #PhysBuf+IOSERVER_PHYS_DELTA
         std     ,x
@@ -974,10 +970,6 @@ FrsSetup
         lbsr    FcrReadWait
         bcs     FrsFail
         clr     ,x
-        tst     PhysIs2HD
-        bne     FrsAck
-        lbsr    FdcInvalidateDrive
-FrsAck
         lda     7,y
         andcc   #$FE
         puls    b,y,pc
