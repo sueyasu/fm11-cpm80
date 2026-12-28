@@ -92,3 +92,18 @@ for name in ("ioserver.asm", "floppy.inc", "hdd.inc", "hdd_boot_io.inc"):
     disk = Path("i8086", name).read_text()
     assert "disk_timer_start" in disk and "disk_timer_pending" in disk
 print("PASS: PTM deadlines for boot, positioning, DMA and HDD result waits")
+
+# Timer reload must explicitly acknowledge a stale timeout as well as
+# setting the latch: legacy PTM implementations omit clear-on-write.
+for arch in ("m6809", "i8086"):
+    for name in ("ipl_2d.asm", "ipl_2hd.asm", "ipl_hdd.asm", "ioserver.asm"):
+        source = Path(arch, name).read_text()
+        instructions = "\n".join(
+            line.split("*" if arch == "m6809" else ";", 1)[0].strip()
+            for line in source.splitlines()
+        )
+        sequence = (r"std\s+>\$FD3E\s+lda\s+>\$FD39\s+lda\s+>\$FD3E\s+puls\s+cc,d,pc"
+                    if arch == "m6809" else
+                    r"out dx,al\s+inc dx\s+mov al,ah\s+out dx,al\s+mov dl,0x39\s+in al,dx\s+mov dl,0x3e\s+in al,dx\s+popf")
+        assert re.search(sequence, instructions), f"{arch}/{name}: missing explicit T3 acknowledge"
+print("PASS: explicit T3 timeout acknowledge on every IPL and native timer reload")
