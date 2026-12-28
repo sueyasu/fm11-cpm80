@@ -43,7 +43,6 @@ FM11_SER_DATA   equ     $FD06
 FM11_SER_STAT   equ     $FD07
 I8251_TXRDY     equ     $01
 I8251_RXRDY     equ     $02
-SER_MIRROR_WAIT equ     $FFFF
 
 * Display Sub System interface used by the FM-11 local console.  FD05 has
 * independent control bits: bit 0 selects the Z80/main-CPU owner, while bit 7

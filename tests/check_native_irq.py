@@ -42,3 +42,13 @@ for name in sys.argv[1:3]:
     assert hint in Path(name).read_bytes(), name
 print("PASS: native single-sector DMA, portable IRQ wait and guest PIC masking")
 
+
+# Only best-effort UC1 output has a deadline. TTY/BAT output is blocking.
+mirror09 = server09.split("\nServiceSerialMirror\n", 1)[1].split("\n        lbra    ServiceBad", 1)[0]
+assert "lbsr    SubTimerStart" in mirror09 and "lbsr    DiskTimerPending" in mirror09
+assert "SER_MIRROR_WAIT" not in server09 and "beq     SerialMirrorWait" in mirror09
+mirror86 = server.split("cmp al,0x17", 1)[1].split("jmp failure", 1)[0]
+assert "call sub_timer_start" in mirror86 and "call disk_timer_pending" in mirror86
+assert "loop .mirror" not in mirror86 and "jz .mirror" in mirror86
+assert "beq     ServiceSerialOut" in server09 and "jz .wait_tx" in server
+print("PASS: real-time serial mirror deadline; ordinary serial output remains blocking")

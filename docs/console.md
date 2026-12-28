@@ -9,8 +9,8 @@ USART0 initialization and serial I/O run in the native I/O server
 The CBIOS only selects the IOBYTE device and passes commands through the
 mailbox. TTY/BAT/READER input and ordinary output wait in the server, with one
 native-service invocation per operation (FD05 on Z80, CALLN on V20). CONST and LISTST are nonblocking and return
-00h/FFh. UC1 output uses a separate bounded mirror command, with 65535 polls
-maximum; the real timeout differs from the former Z80 loop. A mirror timeout
+00h/FFh. UC1 output uses a separate bounded mirror command, with a 0.5-second PTM
+deadline only when TXRDY is low. A mirror timeout
 is not retried. Cold boot initializes the USART; WBOOT does not reset it.
 
 The ANSI parser accepts up to eight CSI parameters (values saturated at
