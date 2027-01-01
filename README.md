@@ -123,7 +123,7 @@ FORMAT.COMはイメージ生成時に自動ビルドされます。external/comm
 
 ## diskdefs
 
-cpmtoolsでRAWイメージを操作するためのディスク定義ファイル（[diskdefs](diskdefs)）を用意しています。2D、2HDおよびHDDの9モデルに対応しています。2HDは先頭面の128バイトセクタを含むパディングなしのRAW形式です。D88ファイルには直接使用できません。
+cpmtoolsでRAWイメージを操作するためのディスク定義ファイル（[diskdefs](diskdefs)）を用意しています。2D、2HDおよびHDDの9モデルに対応しています。2HDは全トラックMFM・1024バイトセクタ（77×2×8、RAW 1,261,568バイト）です。CP/M-86とデータ領域を共通化しました。旧混合密度2HDイメージは新形式と互換性がありません。D88ファイルには直接使用できません。
 
 ```sh
 cpmls -f fm11-cpm80-2d build/images/fm11-cpm80-2d.raw

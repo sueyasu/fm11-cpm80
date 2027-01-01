@@ -47,9 +47,9 @@ RawTransfer
         inca
         sta     CacheRunCount
         ldd     #256
-        tst     RawN
-        bne     RawSingleSize
-        ldd     #128
+        tst     PhysIs2HD
+        beq     RawSingleSize
+        ldd     #1024
 RawSingleSize
         std     RawLength
 RawSingleLoop
@@ -137,12 +137,7 @@ RawTrackCount
         bra     RawTrackCheck
 RawTrackHD
         ldd     DMA1_COUNT_H
-        tst     RawN
-        beq     RawTrackFM
-        cmpd    #10900-(128+26*338-22)
-        bra     RawTrackCheck
-RawTrackFM
-        cmpd    #10900-4418
+        cmpd    #10900-(128+8*1106-22)
 RawTrackCheck
         bhi     RawTrackBad
         andcc   #$FE
@@ -211,13 +206,11 @@ RawMiniGeom
 RawStdGeom
         ldd     #154
         std     RawTracks
-        ldd     MBOX_TRACK_H
-        bne     RawStdNormal
-        clr     RawN
-        ldd     #128
+        lda     #3
+        sta     RawN
+        ldd     #1024
         std     RawLength
-RawStdNormal
-        lda     #26
+        lda     #8
 RawSetSpt
         sta     RawSpt
         ldd     MBOX_TRACK_H
@@ -278,10 +271,10 @@ RawSector
         lda     MBOX_SECTOR_H
         inca
         ldb     RawN
+        cmpb    #3
         bne     RawRun256
-        ldb     #128
-        mul
-        bra     RawRunStore
+        lsla
+        lsla
 RawRun256
         clrb
 RawRunStore

@@ -139,7 +139,7 @@ CbDone
         rts
 
 * Map one sector of the selected slot, returning Y=logical address.
-* The 256-byte sector cannot cross a 4 KiB boundary.
+* Index is in 256-byte units (2HD: multiples of four); sectors cannot cross 4 KiB.
 CacheMapSector
         lda     MMR_PAGE_C
         sta     SavedMmrC
@@ -165,24 +165,38 @@ CacheMapSector
 CacheLoadSector
         lbsr    CacheMapSector
         ldx     #PhysBuf
-        clrb
+        pshs    u
+        ldu     #256
+        lda     PhysIs2HD
+        cmpa    #1
+        bne     ClsCopy
+        ldu     #1024
 ClsCopy
         lda     ,y+
         sta     ,x+
-        decb
+        leau    -1,u
+        cmpu    #0
         bne     ClsCopy
+        puls    u
         lbra    RestoreZ80Window
 
 * Copy bounce buffer to selected cache sector and mark valid.
 CacheStoreSector
         lbsr    CacheMapSector
         ldx     #PhysBuf
-        clrb
+        pshs    u
+        ldu     #256
+        lda     PhysIs2HD
+        cmpa    #1
+        bne     CssCopy
+        ldu     #1024
 CssCopy
         lda     ,x+
         sta     ,y+
-        decb
+        leau    -1,u
+        cmpu    #0
         bne     CssCopy
+        puls    u
         lbsr    RestoreZ80Window
         ldx     #CacheValidMap
         lbsr    CacheBit
@@ -205,6 +219,12 @@ ReadPhysical
         lda     PhysSector
         deca
         sta     CacheIndex
+        lda     PhysIs2HD
+        cmpa    #1
+        bne     RpIndex
+        lsl     CacheIndex
+        lsl     CacheIndex
+RpIndex
         ldx     #CacheValidMap
         lbsr    CacheBit
         bita    ,x
@@ -274,21 +294,14 @@ CfwLoop
         bita    ,x
         lbeq    CfwNext
         lda     CacheIndex
+        ldb     PhysIs2HD
+        cmpb    #1
+        bne     CfwPhysical
+        lsra
+        lsra
+CfwPhysical
         inca
         sta     PhysSector
-* Keep mixed-size 2HD boot side on the original single-sector path.
-        lda     PhysIs2HD
-        cmpa    #1
-        bne     CfwRun
-        lda     PhysTrack
-        ora     PhysSide
-        bne     CfwRun
-        lbsr    CacheLoadSector
-        lda     #1
-        sta     CacheRunCount
-        lbsr    DiskWriteRetry
-        lbra    CfwRunResult
-CfwRun
 * Only HDD runs are coalesced in the normal build.
         lda     #1
         sta     CacheRunCount

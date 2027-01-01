@@ -12,14 +12,13 @@ The FM-11 ROM IPL loads physical sectors T0/H0/S1-S2 (2 x 256 bytes) to `$0400`
 and transfers control there.
 
 The 2D IPL reads 24 sectors: T0/H0/S3-S16 and T0/H1/S1-S10.
-The 2HD ROM loads T0/H0/S1-S4 (128 bytes each); its IPL then reads
-T0/H0/S5-S26 (22 x 128) and T0/H1/S1-S13 (13 x 256).
+The 2HD ROM loads C0/H0/S1 (1024 bytes MFM); its IPL reads C0/H0/S2-S7 (6 x 1024).
 
 Both loaders transfer a 6 KiB resident slot:
 
 ```text
 Disk raw        Physical RAM       Contents
-$0200-$19FF ->  $10000-$117FF      I/O server and workspace
+$0200-$19FF (2D); $0400-$1BFF (2HD) ->  $10000-$117FF      I/O server and workspace
 ```
 
 The IPL never leaves cylinder 0. It maps logical D000-EFFF onto physical
@@ -27,7 +26,7 @@ The IPL never leaves cylinder 0. It maps logical D000-EFFF onto physical
 
 ## Cylinder-1 CP/M system image
 
-Cylinder 1 contains the one and only CP/M system image. The following raw offsets are for 2D; on 2HD the system starts at raw 2700h.
+Cylinder 1 contains the one and only CP/M system image. The following raw offsets are for 2D; on 2HD the system starts at raw 4000h.
 
 ```text
 Disk raw        Z80 physical RAM   Contents
@@ -36,12 +35,12 @@ $3600-$39FF ->  $F200-$F5FF        BIOS slot ($0400)
 ```
 
 The complete `system62.bin` is therefore `$1A00` bytes, or 26 physical
-256-byte sectors, beginning at T1/H0/S1.
+256-byte sectors (2D), seven 1024-byte sectors with padding (2HD), beginning at T1/H0/S1.
 
 The first operation performed by the resident I/O server during cold boot is to
 establish a known position on the boot controller with RESTORE followed by SEEK to cylinder 1.
 Only after the IPL boot phase has ended does the system perform this first
-cylinder change.  The I/O server then DMA-loads all 26 sectors directly to Z80
+cylinder change.  The I/O server then loads the 6656-byte payload (2HD via a bounce buffer) to Z80
 physical bank 0 at `$DC00-$F5FF`.
 
 After the CP/M system is resident, the I/O server clears the mutable disk

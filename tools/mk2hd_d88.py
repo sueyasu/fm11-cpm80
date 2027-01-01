@@ -5,37 +5,26 @@ from pathlib import Path
 
 CYLINDERS = 77
 HEADS = 2
-SECTORS_PER_SIDE = 26
-BOOT_SECTOR_SIZE = 128
-SECTOR_SIZE = 256
-
-# FM-11 2HD uses the IBM-style special boot track: only T0/H0 is
-# single-density 26 x 128 bytes.  All other tracks are 26 x 256 bytes.
-BOOT_TRACK_BYTES = SECTORS_PER_SIDE * BOOT_SECTOR_SIZE
-NORMAL_TRACK_BYTES = SECTORS_PER_SIDE * SECTOR_SIZE
-RAW_SIZE = BOOT_TRACK_BYTES + (CYLINDERS * HEADS - 1) * NORMAL_TRACK_BYTES
-
-IPL_SECTORS = 4
-IPL_SIZE = IPL_SECTORS * BOOT_SECTOR_SIZE
+SECTORS_PER_SIDE = 8
+BOOT_SECTOR_SIZE = SECTOR_SIZE = 1024
+BOOT_TRACK_BYTES = NORMAL_TRACK_BYTES = SECTORS_PER_SIDE * SECTOR_SIZE
+RAW_SIZE = CYLINDERS * HEADS * NORMAL_TRACK_BYTES
+IPL_SIZE = SECTOR_SIZE
 IOSERVER_SIZE = 0x1800
 IOSERVER_OFFSET = IPL_SIZE
-
-# T1/H0 begins after T0/H0 (128-byte sectors) and T0/H1 (256-byte sectors).
-SYSTEM_OFFSET = BOOT_TRACK_BYTES + NORMAL_TRACK_BYTES
-SYSTEM_SIZE = SECTORS_PER_SIDE * SECTOR_SIZE
-
-# CP/M OFF=2: directory/data start at cylinder 2.
-DATA_OFFSET = BOOT_TRACK_BYTES + 3 * NORMAL_TRACK_BYTES
+SYSTEM_OFFSET = 2 * NORMAL_TRACK_BYTES
+SYSTEM_SIZE = NORMAL_TRACK_BYTES
+DATA_OFFSET = 4 * NORMAL_TRACK_BYTES
 
 BLOCK_SIZE = 4096
-TOTAL_BLOCKS = 243          # DPB DSM=242 -> blocks 0..242
+TOTAL_BLOCKS = 300         # DSM=299
 DIR_BLOCKS = 1              # DPB AL0=80h -> block 0
 DIR_ENTRIES = 128           # DPB DRM=127
 DIR_ENTRY_SIZE = 32
 DIR_SIZE = DIR_ENTRIES * DIR_ENTRY_SIZE
 
-EXTENT_BLOCKS = 16
-EXTENT_MASK = 3
+EXTENT_BLOCKS = 8
+EXTENT_MASK = 1
 RECORD_SIZE = 128
 
 D88_HEADER_SIZE = 0x2B0
@@ -131,7 +120,7 @@ def write_cpm_files(raw: bytearray, files):
             entry[14] = (extent_no >> 5) & 0xFF
             entry[15] = rc & 0xFF
             for i, block in enumerate(chunk_blocks):
-                entry[16 + i] = block
+                struct.pack_into("<H", entry, 16 + 2*i, block)
 
             doff = DATA_OFFSET + next_dir * DIR_ENTRY_SIZE
             raw[doff:doff + DIR_ENTRY_SIZE] = entry
@@ -147,11 +136,7 @@ def fit(data: bytes, limit: int, name: str):
 def make_raw(ipl: bytes, system: bytes, ioserver: bytes, files):
     raw = bytearray(b"\xe5" * RAW_SIZE)
 
-    # Reserved cylinders 0-1.  The exact mixed-density byte stream is kept in
-    # the raw image so D88 conversion can preserve 128-byte T0/H0 sectors.
-    # I/O server occupies a contiguous 6 KiB raw slot immediately after the
-    # 512-byte IPL.  This spans T0/H0/S5-S26 (22 x 128 = 0x0b00) and
-    # T0/H1/S1-S13 (13 x 256 = 0x0d00).
+    # Two reserved cylinders; IPL S1, native server S2-S7, system C1/H0.
     raw[:DATA_OFFSET] = b"\x00" * DATA_OFFSET
     raw[0:IPL_SIZE] = fit(ipl, IPL_SIZE, "2HD IPL")
     raw[IOSERVER_OFFSET:IOSERVER_OFFSET + IOSERVER_SIZE] = fit(
@@ -197,8 +182,8 @@ def make_d88(raw: bytes, label: str):
         cyl = track_index // HEADS
         head = track_index % HEADS
         size = sector_size(cyl, head)
-        n = 0 if size == 128 else 1
-        density = 0x40 if size == 128 else 0x00
+        n = 3
+        density = 0
 
         for sector_no in range(1, SECTORS_PER_SIDE + 1):
             header = struct.pack(
@@ -251,11 +236,8 @@ def main():
         args.raw_output.write_bytes(raw)
 
     print(f"{args.output}: {len(d88)} bytes, {len(files)} command file(s)")
-    print("boot track: T0/H0 = 26 x 128-byte single-density sectors")
-    print("  S1-S4  : 2HD IPL")
-    print("  S5-S26 : resident 6809 I/O server, first 0x0b00 bytes")
-    print("  T0/H1/S1-S13: resident 6809 I/O server, final 0x0d00 bytes")
-    print("system: T1/H0/S1-S26 = system62.bin")
+    print("2HD: 77 x 2 x 8 x 1024, all MFM")
+    print("IPL: C0/H0/S1; native server: S2-S7; system: C1/H0")
     print(f"directory: raw 0x{DATA_OFFSET:04x}-0x{DATA_OFFSET + DIR_SIZE - 1:04x}")
     for path in files:
         print(f"  {path.name}")

@@ -11,11 +11,11 @@ def generate(paths):
         raw = path.read_bytes()
         if not 0 < len(raw) <= 512:
             raise ValueError(f"{path}: IPL size {len(raw)}")
-        raw = raw.ljust(512, b"\x00")
-        for i in range(0,512,16):
+        raw = raw.ljust(1024, b"\x00")
+        for i in range(0,1024,16):
             prefix = label if i == 0 else "        "
             out.append(prefix + " DB " + ",".join(f"0{x:02X}H" for x in raw[i:i+16]))
-    out.extend(("SAVED DS 256", "BUFFER DS 10900", "IMAGE DS 12800",
+    out.extend(("SAVED DS 1024", "BUFFER DS 10900", "IMAGE DS 13312",
                 "        DS 256", "STACKTOP EQU $", ""))
     return "\n".join(out)
 

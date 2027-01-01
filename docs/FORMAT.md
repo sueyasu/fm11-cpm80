@@ -41,14 +41,12 @@ disk; this is not a cross-CPU installation tool. No COM files are copied.
 | Medium | IPL | Native server | CCP/BDOS/CBIOS |
 |---|---:|---:|---:|
 | 2D | 0 | 512 | 8192 |
-| 2HD unpadded RAW | 0 | 512 | 9984 |
+| 2HD MFM RAW | 0 | 1024 | 16384 |
 | HDD | 0 | 512 | 6656 |
 
-Offsets in bytes. Sizes 512, 6144 and 6656 respectively.
+Offsets in bytes. On 2HD the IPL is padded to 1024 bytes and system payload to 7168 bytes; native server remains 6144 bytes.
 System-installation physical sector writes are read back and compared;
-the full-disk WRITE TRACK pass is not read back. The special 2HD
-first side-track uses 26 x 128-byte sectors, all other sectors are
-256 bytes. FDD stream matches the tested RAWTEST format.
+the full-disk WRITE TRACK pass is not read back. 2HD uses 1024-byte MFM sectors on all tracks; 2D and HDD retain 256-byte sectors. FDD stream matches the tested RAWTEST format.
 
 In 6809+Z80, 8088+Z80 and V20 builds, RAW physical I/O flushes and
 invalidates the track cache **without forgetting the FDC's current

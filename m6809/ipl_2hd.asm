@@ -1,14 +1,7 @@
 ********************************************************************
 * FM-11 CP/M-80 2HD IPL
 *
-* FM-11 ROM IPL loads T0/H0/S1-S4.  The 2HD boot track is the
-* standard IBM-style special track: T0/H0 has 26 x 128-byte sectors.
-* The IPL loads a 6 KiB resident 6809 I/O-server slot from the rest of
-* T0/H0 plus the start of T0/H1:
-*
-*   T0/H0/S5-S26 : 22 x 128 = $0B00
-*   T0/H1/S1-S13 : 13 x 256 = $0D00
-*   total                    = $1800
+* ROM loads C0/H0/S1 (MFM, 1024 bytes). Resident server: S2-S7.
 *
 * The image is loaded into private physical RAM $10000-$117FF, then the
 * IPL establishes the 8 KiB logical resident window at $D000-$EFFF and
@@ -23,11 +16,7 @@
 STAGE1_STACK        equ       $2000
 IOSERVER_DMA_ADDR   equ       $0000      * physical $10000, bank=1
 IOSERVER_DMA_BANK   equ       $01
-IOSERVER_H0_SECTORS equ       22
-IOSERVER_H1_SECTORS equ       13
-IOSERVER_FIRSTSEC   equ       5
-BOOT_SECTOR_SIZE    equ       128
-NORMAL_SECTOR_SIZE  equ       256
+IOSERVER_FIRSTSEC   equ       2
 
 MBOX_LEN            equ       10
 IOSERVER_BASE       equ       $D000
@@ -56,18 +45,12 @@ main                orcc      #$50
                     clr       >STDFDC_SIDE
                     lbsr      restore_cylinder_zero
                     lbcs      boot_error
+                    lda       #$40
+                    sta       >STDFDC_SIDE
                     lda       #IOSERVER_FIRSTSEC
                     sta       >STDFDC_SECTOR
                     ldx       #IOSERVER_DMA_ADDR
-                    ldd       #IOSERVER_H0_SECTORS*128
-                    lbsr      read_run
-                    lbcs      boot_error
-                    lda       #$41           ; head 1, MFM
-                    sta       >STDFDC_SIDE
-                    lda       #1
-                    sta       >STDFDC_SECTOR
-                    ldx       #IOSERVER_H0_SECTORS*128
-                    ldd       #IOSERVER_H1_SECTORS*256
+                    ldd       #$1800
                     lbsr      read_run
                     lbcs      boot_error
 
@@ -116,23 +99,12 @@ init_mmr            sta       ,x+
 
 * D=byte count, X=bank-relative destination. Stay on the selected side.
 read_run            pshs      d,x
-                    ldd       #256
-                    cmpx      #IOSERVER_H0_SECTORS*128
-                    bhs       read_size_ready
-                    ldd       #128
-read_size_ready
+                    ldd       #1024
                     lbsr      read_sector
                     puls      d,x
                     bcs       read_run_done
-                    cmpx      #IOSERVER_H0_SECTORS*128
-                    bhs       read_advance256
-                    leax      128,x
-                    subd      #128
-                    bra       read_advance_done
-read_advance256
-                    leax      256,x
-                    subd      #256
-read_advance_done
+                    leax      1024,x
+                    subd      #1024
                     beq       read_run_done
                     inc       >STDFDC_SECTOR
                     bra       read_run

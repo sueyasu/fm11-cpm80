@@ -38,7 +38,7 @@ fdc2d_transfer:
     inc bh                   ; CH0 mode 44/48 -> CH1 45/49
     cmp ch,77
     jae .invalid
-    cmp cl,26
+    cmp cl,8
     ja .invalid
     jmp .validated
 .validate_2d:
@@ -71,25 +71,28 @@ fdc2d_transfer:
     cmp byte [fdc_direct],0
     jne .cache_dma
     ; Convert the real-mode CS:offset into an 8237 bank:offset address.
-    ; 256-byte transfer must not cross a 64 KiB DMA page boundary.
+    ; A physical sector transfer must not cross a 64 KiB DMA page boundary.
     mov ax,cs
     mov di,fdc2d_buffer
     call dma_linear
-    cmp ax,0xff00
+    cmp ax,0xfc00
     jbe .dma_ok
     stc
     ret
 .dma_ok:
     mov si,ax                ; 16-bit DMA address
     mov di,dx                ; DMA bank (bits 16..19)
-    mov ax,255
-    jmp short .dma_count_ready
+    jmp short .sector_count
 .cache_dma:
     mov si,[fdc_direct_addr]
     xor ax,ax
     mov al,[fdc_direct_bank]
     mov di,ax
-    mov ax,255              ; one 256-byte physical sector
+.sector_count:
+    mov ax,255
+    test bh,1
+    jz .dma_count_ready
+    mov ax,1023
 .dma_count_ready:
     call dma_program
 
@@ -109,8 +112,6 @@ fdc2d_transfer:
     mov al,ah
     cmp dl,0x34
     jne .side_ready
-    or ah,ch                 ; C0/H0 is FM; all other tracks MFM
-    jz .side_ready
     or al,0x40
 .side_ready:
     out dx,al
@@ -178,10 +179,7 @@ fdc2d_transfer:
     or cl,cl
     jz .track_count
     mov dl,0x13
-    mov si,10900-(128+26*338-22)-1
-    cmp byte [raw_n],0
-    jne .track_count
-    mov si,10900-4418-1
+    mov si,10900-(128+8*1106-22)-1
 .track_count:
     xor al,al
     out 0x1c,al
@@ -431,7 +429,7 @@ fdc_direct db 0
 fdc_direct_addr dw 0
 fdc_direct_bank db 0
 fdc_cylinder: times 8 db 0xff
-; Reserve the bottom 256 bytes of the private native stack window.
+; Reserve the bottom 1024 bytes of the private native stack window.
 ; DMA scratch is populated before use; no need to store it on disk.
 fdc2d_buffer equ NATIVE_SLOT
 

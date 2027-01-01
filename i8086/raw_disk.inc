@@ -81,9 +81,9 @@ raw_service:
     mov bp,bx
     inc bp
     mov word [raw_length],256
-    cmp byte [raw_n],0
+    cmp byte [raw_n],3
     jne .raw_loop
-    mov word [raw_length],128
+    mov word [raw_length],1024
 .raw_loop:
     call fdc2d_transfer
     jc .raw_end
@@ -161,11 +161,9 @@ raw_decode:
     je .hdd
 .hd:
     mov word [raw_tracks],154
-    mov byte [raw_spt],26
-    test bx,bx
-    jnz .geometry
-    mov byte [raw_n],0
-    mov word [raw_length],128
+    mov byte [raw_spt],8
+    mov byte [raw_n],3
+    mov word [raw_length],1024
     jmp .geometry
 .hdd:
     call hdd_ensure_ready
@@ -213,6 +211,11 @@ raw_decode:
     xor ah,ah
     dec ax
     shl ax,1
+    cmp byte [raw_n],3
+    jne .record_ready
+    shl ax,1
+    shl ax,1
+.record_ready:
     mov [cur_sector],ax
     or cl,cl
     jz .ok

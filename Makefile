@@ -283,6 +283,7 @@ test: test-boot-drive
 .PHONY: test-boot-drive
 test-boot-drive:
 	$(PYTHON) tests/check_boot_drive.py
+	$(PYTHON) tests/check_mfm_2hd.py
 
 .PHONY: test-native-irq
 test-native-irq: ioserver8088 ioserverv20 bios bios8088

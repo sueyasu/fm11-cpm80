@@ -81,31 +81,16 @@ boot:
     mov [cs:boot_unit],al
     mov bx,NATIVE_PHYS       ; DMA destination in physical bank zero
     xor bp,bp                 ; cylinder
-    xor di,di                 ; C0/H0 128-byte sectors
-    mov si,5                ; skip ROM-loaded IPL
+    xor di,di                 ; head zero, MFM
+    mov si,2
+    mov word [cs:transfer_bytes],1024
 .loop:
-    mov ax,256
-    or bp,bp
-    jnz .single_size
-    or di,di
-    jnz .single_size
-    mov ax,128
-.single_size:
-    mov [cs:transfer_bytes],ax
     call read_run
     jc halt
-    add bx,[cs:transfer_bytes]
+    add bx,1024
     cmp bx,NATIVE_PHYS+NATIVE_SLOT
     je loaded
     inc si
-    cmp si,27
-    jb .loop
-    mov si,1
-    inc di
-    cmp di,2
-    jb .loop
-    xor di,di
-    inc bp
     jmp .loop
 
 loaded:
@@ -158,11 +143,7 @@ read_run:
     out dx,al                 ; sector
     mov dx,FDC_SIDE
     mov ax,di
-    mov cx,bp
-    or cx,di
-    jz .density_ready         ; C0/H0 sectors 5..26 are still FM
-    or al,0x40                ; C0/H1 and subsequent tracks are MFM
-.density_ready:
+    or al,0x40
     out dx,al                 ; head and density
     mov dx,DMA_MASK
     mov al,1
@@ -203,7 +184,7 @@ read_run:
     popf
     ret
 
-; The boot ROM loads four 128-byte FM sectors as a 512-byte first-stage image.
+; The boot ROM loads one 1024-byte MFM sector (512-byte IPL code).
 position_head:
     ; Select the saved DIP unit before positioning the head.
     mov dx,FDC_SIDE+1

@@ -248,7 +248,11 @@ APIENTRY CALL 0
 
 ; Source is the actual boot disk, not an arbitrary logged-in data disk.
 ; Buffer exact native server (6144 bytes) and system (6656 bytes).
-LOADSOURCE LDA 0FBF4H
+LOADSOURCE LXI H,IMAGE+12800
+        LXI B,512
+        MVI D,0
+        CALL FILL
+        LDA 0FBF4H
         STA IODRV
         LXI H,0
         SHLD TRK
@@ -261,8 +265,7 @@ LOADSOURCE LDA 0FBF4H
         SHLD REMAIN
         CALL READIMAGE
         CALL SYSTEMPOS
-        LXI H,6656
-        SHLD REMAIN
+        CALL SYSTEMREMAIN
         CALL READIMAGE
         ; Refuse an obviously invalid native or CCP/CBIOS image.
         LDA CPUTYPE
@@ -285,15 +288,15 @@ CHECKCORE LDA IMAGE+6144
         CPI 0C3H
         JNZ FAIL
         RET
-; IPL starts at side-track 0, sector 1, native follows 512 bytes.
+; IPL starts at side-track 0, sector 1, native follows 512 bytes (2HD: 1024).
 NATIVEPOS LXI H,0
         SHLD TRK
         CALL GEOMETRY
         LDA NVAL
-        ORA A
+        CPI 3
         MVI A,3
         JNZ NATSEC
-        MVI A,5
+        MVI A,2
 NATSEC  STA SECNO
         RET
 ; FDD system starts at cylinder 1 / side-track 2. HDD starts LBA26.
@@ -310,6 +313,13 @@ SYSHDD  LXI H,0
         MVI A,27
         STA SECNO
         JMP GEOMETRY
+SYSTEMREMAIN LXI H,6656
+        LDA NVAL
+        CPI 3
+        JNZ SYSREMAIN
+        LXI H,7168
+SYSREMAIN SHLD REMAIN
+        RET
 READIMAGE CALL RUNCOUNT
         MVI A,8
         CALL PHYS
@@ -340,7 +350,11 @@ INSTALL CALL SELECTIPL
         MVI A,1
         STA SECNO
         LXI H,512
-        SHLD REMAIN
+        LDA NVAL
+        CPI 3
+        JNZ IPLREMAIN
+        LXI H,1024
+IPLREMAIN SHLD REMAIN
         CALL WRITEIMAGE
         CALL NATIVEPOS
         LXI H,IMAGE
@@ -349,8 +363,7 @@ INSTALL CALL SELECTIPL
         SHLD REMAIN
         CALL WRITEIMAGE
         CALL SYSTEMPOS
-        LXI H,6656
-        SHLD REMAIN
+        CALL SYSTEMREMAIN
         CALL WRITEIMAGE
         RET
 SELECTIPL LDA CPUTYPE
@@ -362,7 +375,7 @@ IPLX86  LXI H,IPL862D
 IPLMEDIA LDA TARGET
         CPI 4
         RC
-        LXI D,512
+        LXI D,1024
         DAD D
         CPI 8
         RC
@@ -513,19 +526,7 @@ NEXTTRACK MVI A,1
         LHLD TRK
         INX H
         SHLD TRK
-        ; Only the 2HD boundary between tracks 0 and 1 changes size.
-        LDA IODRV
-        CPI 4
-        RC
-        CPI 8
-        RNC
-        MOV A,H
-        ORA A
-        RNZ
-        MOV A,L
-        CPI 1
-        RNZ
-        JMP GEOMETRY
+        RET
 ; Save intended bytes, write, read into an independent cleared buffer,
 ; compare all physical bytes. All writes are checked before continuing.
 WRITEVERIFY LXI H,BUFFER
@@ -601,11 +602,12 @@ GEOMETRY MVI A,7
         STA SPT
         LDA 0FBFDH
         STA NVAL
-        CPI 2
-        JNC GEOFAIL
-        LXI H,128
-        ORA A
+        LXI H,256
+        CPI 1
         JZ SETSIZE
+        CPI 3
+        JNZ GEOFAIL
+        DAD H
         DAD H
 SETSIZE SHLD SIZE
         RET
@@ -628,18 +630,10 @@ CHECKGEOM LDA IODRV
         LXI D,80
         JMP GEOCMP
 GEOHD   LDA SPT
-        CPI 26
+        CPI 8
         JNZ GEOFAIL
-        LHLD TRK
-        MOV A,H
-        ORA L
-        JNZ GEOHDN1
         LDA NVAL
-        ORA A
-        JNZ GEOFAIL
-        JMP GEONORMAL
-GEOHDN1 LDA NVAL
-        CPI 1
+        CPI 3
         JNZ GEOFAIL
 GEONORMAL LHLD TOTAL
         LXI D,154
@@ -828,4 +822,4 @@ NVAL DB 0
 SECNO DB 0
 RUNEXTRA DB 0
 RUNBYTES DW 0
-; Six padded 512-byte IPL assets emitted by tools/mk_format_ipls.py.
+; Six padded 1024-byte IPL assets emitted by tools/mk_format_ipls.py.

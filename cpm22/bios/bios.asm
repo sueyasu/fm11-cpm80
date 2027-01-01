@@ -22,8 +22,8 @@ BOOT_2HD EQU     01H
 BOOT_HDD EQU     02H
 
 ; CP/M mutable disk workspace is packed directly below the shared boot-type
-; byte and mailbox. All eight ALVs retain the larger 2HD size to keep
-; the existing workspace layout.
+; byte and mailbox. 2D ALVs reserve 20 bytes each and 2HD ALVs 38 bytes each.
+; The existing total workspace and mailbox boundaries are unchanged.
 DIRBUF EQU     0F970H
 CSV0 EQU     0F9F0H
 CSV1 EQU     CSV0+32
@@ -34,13 +34,13 @@ CSV5 EQU     CSV4+32
 CSV6 EQU     CSV5+32
 CSV7 EQU     CSV6+32
 ALV0 EQU     0FAF0H
-ALV1 EQU     ALV0+31
-ALV2 EQU     ALV1+31
-ALV3 EQU     ALV2+31
-ALV4 EQU     ALV3+31
-ALV5 EQU     ALV4+31
-ALV6 EQU     ALV5+31
-ALV7 EQU     ALV6+31
+ALV1 EQU     ALV0+20
+ALV2 EQU     ALV1+20
+ALV3 EQU     ALV2+20
+ALV4 EQU     ALV3+20
+ALV5 EQU     ALV4+38
+ALV6 EQU     ALV5+38
+ALV7 EQU     ALV6+38
 ALV8 EQU     0F600H ; 513 bytes through F800h
 HDD_ALV_END EQU 0F801H
 
@@ -526,12 +526,12 @@ DPB2D   DW      64  ; SPT
         DW      32  ; CKS
         DW      2  ; OFF
 
-; Fujitsu-compatible 2HD DPB: 77 cyl, 2 sides, 26 x 256 B/side.
-DPB2HD  DW      104  ; SPT
+; Fujitsu-compatible 2HD DPB: 77 cyl, 2 sides, 8 x 1024 B/side.
+DPB2HD  DW      128  ; SPT
         DB      5  ; BSH, 4 KiB blocks
         DB      31  ; BLM
-        DB      3  ; EXM
-        DW      242  ; DSM
+        DB      1  ; EXM
+        DW      299  ; DSM
         DW      127  ; DRM
         DB      080H  ; AL0
         DB      00H  ; AL1

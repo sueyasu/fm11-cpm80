@@ -143,8 +143,8 @@ The native 6809/8088 I/O service owns:
 - Mini FDC for 2D drives A:-D:
 - Standard FDC for 2HD drives E:-H:
 - MDC HDD I: and 24-bit LBA / DMA channel 2
-- physical 256-byte sector operations
-- 128/256-byte deblocking
+- physical 256-byte (2D/HDD) or 1024-byte (2HD) sector operations
+- 128-byte logical record deblocking for 256/1024-byte sectors
 - DMA transfer and error handling
 - local console and USART0 initialization / serial I/O
 - CPU-specific hand-off (6809 fixed-SRAM trampoline, 8088 FD05 loop,

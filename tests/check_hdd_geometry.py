@@ -22,7 +22,7 @@ for model, (cyl, heads) in MODELS.items():
         assert (track, sector) == divmod(record, 64)
         assert heads+track < cyl*heads
     print("PASS:", model, "DSM", blocks-1, "OFF", heads)
-for spt, tracks in ((64, 78), (104, 75)):
+for spt, tracks in ((64, 78), (128, 75)):
     for record in range(spt*tracks):
         assert div24(record, spt) == divmod(record, spt)
 print("PASS: floppy relative-record division")

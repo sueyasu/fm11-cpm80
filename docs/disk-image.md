@@ -80,30 +80,31 @@ OFF=2       two reserved cylinders
 
 ## 2HD boot image
 
-77 cylinders, two heads, 26 sectors per head. T0/H0 uses 128-byte
-single-density sectors; all other tracks use 256-byte sectors.
-The D88 media type is 20h. DPB OFF=2 reserves cylinders 0 and 1.
+77 cylinders, two heads, eight 1024-byte MFM sectors per head on all tracks.
+The RAW size is 1,261,568 bytes; D88 media type is 20h, N=3 and density=0.
+DPB OFF=2 reserves cylinders 0 and 1.
 
 ```text
-00000-001FF  IPL (T0/H0/S1-S4)
-00200-00CFF  I/O server first 0B00h bytes (T0/H0/S5-S26)
-00D00-019FF  I/O server remaining 0D00h bytes (T0/H1/S1-S13)
-01A00-026FF  reserved/zero padding
-02700-040FF  system62.bin (T1/H0/S1-S26)
-04100-05AFF  reserved/zero padding
-05B00-06AFF  CP/M directory (allocation block 0)
-06B00-       file data (allocation block 1 onward)
+00000-003FF  IPL (C0/H0/S1, 512-byte code padded)
+00400-01BFF  I/O server (C0/H0/S2-S7)
+01C00-03FFF  reserved/zero padding
+04000-059FF  system payload (6656 bytes)
+05A00-07FFF  reserved/zero padding
+08000-08FFF  CP/M directory (allocation block 0)
+09000-       file data (allocation block 1 onward)
 ```
 
-Normal disk I/O begins at cylinder 2 and does not touch the mixed-density
-boot track. Standard FDC uses DMA channel 1 with 256-byte physical sectors.
+Standard FDC uses DMA channel 1; 2HD sectors contain eight 128-byte CP/M records.
+The directory uses 16-bit allocation block numbers, as does CP/M-86.
+Old mixed-density 2HD images are not compatible with this new geometry;
+copy files from the old OS to new disks rather than relabelling images.
 
 The 2HD DPB is:
 
 ```text
 BSH=5       4 KiB allocation blocks
-EXM=3       up to 64 KiB per physical directory entry
-DSM=242     allocation blocks 0..242
+EXM=1       up to 32 KiB per physical directory entry
+DSM=299     allocation blocks 0..299
 DRM=127     128 directory entries
 AL0=80h     directory uses block 0
 OFF=2       two reserved cylinders

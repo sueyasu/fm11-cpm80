@@ -94,9 +94,6 @@ LASTTRK LHLD TOTAL
         SHLD TRK
         CALL GEOMETRY
         CALL CHECKGEOM
-        LDA NVAL
-        CPI 1
-        JNZ FAIL
         LXI D,MSGLAST
         CALL PRINT
         LDA SPT
@@ -115,24 +112,30 @@ WRLAST  LXI D,MSGWRITE
         CALL PRINT
         LDA SPT
         STA SECNO
+        LHLD SIZE
+        MOV B,H
+        MOV C,L
         LXI H,BUFFER
-        LXI B,256
         MVI D,0A5H
         CALL FILL
         MVI A,9
         CALL PHYS
         ORA A
         JNZ FAIL
+        LHLD SIZE
+        MOV B,H
+        MOV C,L
         LXI H,BUFFER
-        LXI B,256
         MVI D,5AH
         CALL FILL
         MVI A,8
         CALL PHYS
         ORA A
         JNZ FAIL
+        LHLD SIZE
+        MOV B,H
+        MOV C,L
         LXI H,BUFFER
-        LXI B,256
         MVI D,0A5H
         CALL MATCH
 COMPLETE LXI D,MSGOK
@@ -188,11 +191,12 @@ GEOMETRY MVI A,7
         STA SPT
         LDA 0FBFDH
         STA NVAL
-        CPI 2
-        JNC GEOFAIL
-        LXI H,128
-        ORA A
+        LXI H,256
+        CPI 1
         JZ SETSIZE
+        CPI 3
+        JNZ GEOFAIL
+        DAD H
         DAD H
 SETSIZE SHLD SIZE
         RET
@@ -215,18 +219,10 @@ CHECKGEOM LDA TARGET
         LXI D,80
         JMP GEOCMP
 GEOHD   LDA SPT
-        CPI 26
+        CPI 8
         JNZ GEOFAIL
-        LHLD TRK
-        MOV A,H
-        ORA L
-        JNZ GEOHDN1
         LDA NVAL
-        ORA A
-        JNZ GEOFAIL
-        JMP GEONORMAL
-GEOHDN1 LDA NVAL
-        CPI 1
+        CPI 3
         JNZ GEOFAIL
 GEONORMAL LHLD TOTAL
         LXI D,154
@@ -251,8 +247,10 @@ GEOFAIL LXI D,MSGGEOBAD
         CALL PRINT
         JMP FAIL
 ; Two reads with different initial buffer contents must match.
-READCHECK LXI H,BUFFER
-        LXI B,256
+READCHECK LHLD SIZE
+        MOV B,H
+        MOV C,L
+        LXI H,BUFFER
         MVI D,55H
         CALL FILL
         MVI A,8
@@ -272,8 +270,10 @@ COPYLOOP MOV A,M
         MOV A,B
         ORA C
         JNZ COPYLOOP
+        LHLD SIZE
+        MOV B,H
+        MOV C,L
         LXI H,BUFFER
-        LXI B,256
         MVI D,0AAH
         CALL FILL
         MVI A,8
@@ -294,13 +294,7 @@ CMPLOOP LDAX D
         MOV A,B
         ORA C
         JNZ CMPLOOP
-        LDA NVAL
-        ORA A
-        RNZ
-        LXI H,BUFFER+128
-        LXI B,128
-        MVI D,0AAH
-        JMP MATCH
+        RET
 ; WD17xx stream: sync, FE/CHRN/F7, sync, FB/data/F7.
 FORMATONE LXI H,BUFFER
         LXI B,6400
@@ -309,13 +303,45 @@ FORMATONE LXI H,BUFFER
         JC FMTLEN
         LXI B,10900
 FMTLEN  MVI D,4EH
-        CALL FILL
+        LDA NVAL
+        ORA A
+        JNZ FMTPAD
+        MVI D,0FFH
+FMTPAD  CALL FILL
         LXI H,BUFFER
-        MVI A,1
-        STA SECNO
-FMTLOOP LXI B,5
+        LDA NVAL
+        ORA A
+        JZ FMTFMINDEX
+        LXI B,80
+        MVI D,4EH
+        CALL FILL
+        LXI B,12
         MVI D,0
         CALL FILL
+        LXI B,3
+        MVI D,0F6H
+        CALL FILL
+        MVI M,0FCH
+        INX H
+        LXI B,32
+        MVI D,4EH
+        JMP FMTINDEXGAP
+FMTFMINDEX MVI M,0
+        INX H
+        LXI B,40
+        MVI D,0FFH
+        CALL FILL
+        LXI B,6
+        MVI D,0
+        CALL FILL
+        MVI M,0FCH
+        INX H
+        LXI B,12
+        MVI D,0FFH
+FMTINDEXGAP CALL FILL
+        MVI A,1
+        STA SECNO
+FMTLOOP CALL FMTSYNC
         MVI M,0FEH
         INX H
         LDA TRK
@@ -335,9 +361,8 @@ FMTLOOP LXI B,5
         INX H
         MVI M,0F7H
         INX H
-        LXI B,5
-        MVI D,0
-        CALL FILL
+        CALL FMTGAP
+        CALL FMTSYNC
         MVI M,0FBH
         INX H
         PUSH H
@@ -349,6 +374,7 @@ FMTLOOP LXI B,5
         CALL FILL
         MVI M,0F7H
         INX H
+        CALL FMTGAP
         LDA SECNO
         LXI D,SPT
         XCHG
@@ -364,8 +390,10 @@ FMTISSUE MVI A,0AH
         JNZ FAIL
         MVI A,1
         STA SECNO
-FMTVERIFY LXI H,BUFFER
-        LXI B,256
+FMTVERIFY LHLD SIZE
+        MOV B,H
+        MOV C,L
+        LXI H,BUFFER
         MVI D,0
         CALL FILL
         MVI A,8
@@ -385,6 +413,26 @@ FMTVERIFY LXI H,BUFFER
         INR A
         STA SECNO
         JMP FMTVERIFY
+FMTSYNC LDA NVAL
+        ORA A
+        JZ FMTSYNCFM
+        LXI B,12
+        MVI D,0
+        CALL FILL
+        LXI B,3
+        MVI D,0F5H
+        JMP FILL
+FMTSYNCFM LXI B,6
+        MVI D,0
+        JMP FILL
+FMTGAP  LDA NVAL
+        ORA A
+        JZ FMTGAPFM
+        LXI B,22
+        MVI D,4EH
+        JMP FILL
+FMTGAPFM LXI B,10
+        MVI D,0FFH
 FILL    MOV M,D
         INX H
         DCX B
@@ -427,7 +475,7 @@ HEADS DB 0
 SPT DB 0
 NVAL DB 0
 SECNO DB 0
-SAVED DS 256
+SAVED DS 1024
 BUFFER DS 10900
         DS 128
 STKTOP EQU $

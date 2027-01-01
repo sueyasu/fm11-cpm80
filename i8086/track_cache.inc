@@ -4,7 +4,8 @@
 ; Fixed segments instead of MRT reservation. DS=CS, ES preserved.
 ; Adapter supplies cur_disk, cur_track (cylinder*2+head), cur_sector
 ; (128-byte record within side-track), and sector_physical_read/write.
-; All writes use the resident 256-byte bounce buffer for DMA.
+; Bitmaps use 256-byte offset units; 2HD sectors occupy four units.
+; Bounce buffer accommodates one complete 1024-byte physical sector.
 cache_init:
     mov byte [hdd_ready],0
     call cache_clear_windows
@@ -143,8 +144,19 @@ cache_select:
     ret
 
 ; Ensure current physical sector is resident. A miss loads ONLY that
-; 256-byte sector; neither the rest of the track nor dirty data is lost.
+; physical sector; neither the rest of the track nor dirty data is lost.
 ; All caller registers except flags preserved.
+cache_sector_index:
+    mov bx,[cur_sector]
+    shr bx,1
+    cmp byte [cur_disk],4
+    jb .done
+    cmp byte [cur_disk],8
+    jae .done
+    and bx,0xfffc
+.done:
+    ret
+
 cache_ensure:
     push ax
     push bx
@@ -154,8 +166,7 @@ cache_ensure:
     push di
     call cache_select
     jc .done
-    mov bx,[cur_sector]
-    shr bx,1
+    call cache_sector_index
     call cache_bit
     test [cache_valid+di],ax
     jnz .hit
@@ -163,8 +174,7 @@ cache_ensure:
     call sector_physical_read
     jc .done
     call cache_copy_in
-    mov bx,[cur_sector]
-    shr bx,1
+    call cache_sector_index
     mov si,[cache_slot]
     call cache_bit
     or [cache_valid+di],ax
@@ -192,10 +202,22 @@ cache_copy_in:
     mov es,ax
     mov di,[cur_sector]
     and di,0xfffe
+    cmp byte [cur_disk],4
+    jb .offset
+    cmp byte [cur_disk],8
+    jae .offset
+    and di,0xfff8
+.offset:
     mov cl,7
-    shl di,cl                   ; physical sector * 256
+    shl di,cl                   ; aligned record offset * 128
     mov si,fdc2d_buffer
     mov cx,128
+    cmp byte [cur_disk],4
+    jb .copy
+    cmp byte [cur_disk],8
+    jae .copy
+    mov cx,512
+.copy:
     cld
     rep movsw
     pop es
@@ -225,6 +247,12 @@ cache_copy_out:
     push cs
     pop es
     mov cx,128
+    cmp byte [cs:cur_disk],4
+    jb .copy
+    cmp byte [cs:cur_disk],8
+    jae .copy
+    mov cx,512
+.copy:
     cld
     rep movsw
     pop es
@@ -244,8 +272,7 @@ cache_mark_dirty:
     push si
     push di
     mov si,[cache_slot]
-    mov bx,[cur_sector]
-    shr bx,1
+    call cache_sector_index
     call cache_bit
     or [cache_dirty+di],ax
     pop di
@@ -392,11 +419,6 @@ cache_disk_run:
     pop bx
     ret
 .floppy:
-    ; Keep the single-sector path for the mixed-size boot side-track.
-    cmp byte [cur_disk],4
-    jb .direct
-    cmp word [cur_track],0
-    je .bounce
 .direct:
     push bx
     push si

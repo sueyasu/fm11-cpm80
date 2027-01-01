@@ -20,29 +20,27 @@ disk activity. It is not a standard CP/M 2.2 interface.
 
 | A | Operation | Details |
 |---|---|---|
-| 07h | GET_GEOMETRY | input drive and side-track; output TRACK=total side-tracks, SECTOR_H=physical sectors/side-track, SECTOR_L=N (0=128,1=256 bytes), DATA=heads |
+| 07h | GET_GEOMETRY | input drive and side-track; output TRACK=total side-tracks, SECTOR_H=physical sectors/side-track, SECTOR_L=N (1=256,3=1024 bytes), DATA=heads |
 | 08h | PHYS_READ | read one or more complete physical sectors |
 | 09h | PHYS_WRITE | write one or more complete physical sectors |
 | 0Ah | FORMAT_TRACK | FDD only, caller supplies complete WD17xx WRITE TRACK byte stream; sector ignored |
 | 0Bh | GET_CPU_TYPE | DATA=0 (6809+Z80), 1 (8088+Z80), 2 (V20); no disk fields required |
 
 GET_GEOMETRY on FDD returns fixed format geometry, not a media presence
-test. HDD geometry is obtained by SENSE. Query track 0 separately for
-2HD mixed sector size. All track numbers are absolute (reserved area
+test. HDD geometry is obtained by SENSE. 2HD uses uniform N=3 on all tracks. All track numbers are absolute (reserved area
 included). HDD sector 1 is LBA track*32. The native backend translates
 the 1-based API sector to the 0-based MDC LBA.
 
 | Format | Side-tracks | Sectors/side | Sector bytes | WRITE TRACK DMA length |
 |---|---:|---:|---:|---:|
 | 2D | 80 | 16 | 256 | 6400 |
-| 2HD track 0 | 154 | 26 | 128 | 10900 |
-| 2HD other | 154 | 26 | 256 | 10900 |
+| 2HD (all MFM) | 154 | 8 | 1024 | 10900 |
 | HDD | model-dependent | 32 | 256 | unsupported |
 
 WRITE TRACK stream generation is implemented in FORMAT.COM;
 use the same FE/CHRN/F7, FB/data/F7 format as CP/M-86 FORMAT.
 The caller must provide the full stated byte count, with appropriate
-CHRN, gaps and sector sizes (including special 2HD track 0).
+CHRN, gaps and sector sizes (2HD N=3 on all tracks).
 Buffers must be entirely within 0100h..DBFFh, without wrap.
 No BIOS memory, stack, page-zero or mailbox DMA is permitted.
 FDD DMA operates directly on guest RAM (bank 0 on 6809, bank 1
@@ -83,7 +81,7 @@ A>RAWTEST I:
 
 These are read-only. They verify geometry, reject an invalid operation
 and drive, compare repeated physical reads at the first and last
-side-tracks, and check that 2HD track 0 transfers only 128 bytes.
+side-tracks, and verify that each 2HD physical sector transfers 1024 bytes.
 
 For destructive tests, mount **disposable scratch images** at B:
 (2D), F: (2HD) and/or I: (HDD). Stay logged into boot drive A:,

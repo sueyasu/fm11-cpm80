@@ -18,19 +18,15 @@ diskdef fm11-cpm80-2d
   os 2.2
 end
 
-# 2HD: 77 cylinders, 2 heads, 26 sectors per side.
-# C0/H0 has 128-byte sectors; all other sides have 256-byte sectors.
-# RAW size: 1021696 bytes. Skip the two reserved cylinders with
-# offset 23296 (0x5b00), leaving 150 uniform filesystem side-tracks.
-# DSM=242, DRM=127, AL0=80h; one 4 KiB directory block.
+# 2HD: 77 cylinders, 2 heads, 8 x 1024-byte MFM sectors.
+# Two reserved cylinders (0x8000); DSM=299, DRM=127.
 diskdef fm11-cpm80-2hd
-  seclen 256
-  tracks 150
-  sectrk 26
+  seclen 1024
+  tracks 154
+  sectrk 8
   blocksize 4096
   maxdir 128
-  boottrk 0
-  offset 23296
+  boottrk 4
   skew 0
   os 2.2
 end

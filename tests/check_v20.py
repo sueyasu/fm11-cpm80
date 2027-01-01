@@ -22,7 +22,7 @@ assert bytes.fromhex("ed ed 41 c9") in bios, "missing CALLN/RET"
 assert bytes.fromhex("0f ff 40") in server, "missing BRKEM"
 for kind, size, system_off, server_off in (
     ("2d", 327680, 0x2000, 0x200),
-    ("2hd", 1021696, 0x2700, 0x200),
+    ("2hd", 1261568, 0x4000, 0x400),
 ):
     stem = images / ("fm11-cpm80-v20-" + kind)
     raw = stem.with_suffix(".raw").read_bytes()
@@ -35,15 +35,15 @@ for kind, size, system_off, server_off in (
     assert struct.unpack_from("<I", d88, 0x1c)[0] == len(d88)
     recovered = bytearray()
     pos = 0x2b0
-    tracks, sectors = (80, 16) if kind == "2d" else (154, 26)
+    tracks, sectors = (80, 16) if kind == "2d" else (154, 8)
     for track in range(tracks):
         assert struct.unpack_from("<I", d88, 0x20+4*track)[0] == pos
-        length = 128 if kind == "2hd" and track == 0 else 256
+        length = 1024 if kind == "2hd" else 256
         for sector in range(1, sectors+1):
             c,h,r,n,count,density,_,_,_,stored = struct.unpack_from("<BBBBHBBB5sH", d88, pos)
             assert (c,h,r,n,count,density,stored) == (
-                track//2, track%2, sector, 0 if length == 128 else 1,
-                sectors, 0x40 if length == 128 else 0, length)
+                track//2, track%2, sector, 3 if length == 1024 else 1,
+                sectors, 0, length)
             pos += 16
             recovered.extend(d88[pos:pos+length])
             pos += length

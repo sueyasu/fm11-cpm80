@@ -205,7 +205,37 @@ reload_system:
     mov dh,1
     jmp short .issue
 .last:
+    ; Bounce full 1 KiB sectors, copying only the requested 256-byte units.
+    push bp
+    mov bp,cx
+    mov di,[fdc_direct_addr]
+    mov cx,0x0101
     xor dh,dh
+.hd_next:
+    mov al,[boot_drive]
+    call fdc2d_read
+    jc .hd_done
+    push cx
+    mov ax,bp
+    cmp ax,4
+    jbe .hd_count
+    mov ax,4
+.hd_count:
+    sub bp,ax
+    mov cl,7
+    shl ax,cl
+    mov cx,ax
+    mov si,fdc2d_buffer
+    cld
+    rep movsw
+    pop cx
+    inc cl
+    or bp,bp
+    jnz .hd_next
+    clc
+.hd_done:
+    pop bp
+    ret
 .issue:
     call .run
 .bad:
@@ -287,7 +317,7 @@ decode_request:
     jae .bad
     jmp .geometry
 .hd:
-    mov dx,52             ; logical records per 2HD side
+    mov dx,64             ; logical records per 2HD side
     cmp bx,77
     jae .bad
 .geometry:
@@ -366,6 +396,11 @@ sector_floppy_chs:
     mov bx,[cur_sector]
     mov cl,bl
     shr cl,1
+    cmp byte [cur_disk],4
+    jb .chs_ready
+    shr cl,1
+    shr cl,1
+.chs_ready:
     inc cl
     mov al,[cur_disk]
     ret

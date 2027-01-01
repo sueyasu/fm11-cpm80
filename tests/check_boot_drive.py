@@ -29,7 +29,7 @@ for backend in ("cpu_z80", "cpu_v20"):
     check(f"i8086/{backend}.inc", r"call server_cold_init")
 check("cpm22/bios/bios.asm", r"LDA\s+BOOTDRV\s+STA\s+0004H")
 check("command/FORMAT.ASM", r"PARSED\s+LDA TARGET\s+LXI H,0FBF4H\s+CMP M\s+JZ UNSAFE")
-check("command/FORMAT.ASM", r"LOADSOURCE LDA 0FBF4H\s+STA IODRV")
+check("command/FORMAT.ASM", r"LOADSOURCE[\s\S]+?LDA 0FBF4H\s+STA IODRV")
 for dip in range(4):
     unit = (~dip) & 3
     assert unit >> 2 == 0 and (unit | 4) >> 2 == 1

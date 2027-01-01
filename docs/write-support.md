@@ -1,14 +1,14 @@
 # Disk write support (2D, 2HD and HDD)
 
 The FM-11 CP/M BIOS presents 128-byte logical sectors, while FDD
-and HDD normal data tracks transfer 256-byte physical sectors. Therefore a BIOS WRITE cannot directly overwrite one physical sector without preserving the neighbouring CP/M record.
+and HDD transfer 256-byte physical sectors; 2HD transfers 1024-byte sectors. Therefore a BIOS WRITE cannot directly overwrite one physical sector without preserving the neighbouring CP/M record.
 
 Both native I/O servers perform cached read/modify/write:
 
-1. decode the CP/M cylinder/record into physical cylinder, side, sector and half,
+1. decode the CP/M cylinder/record into physical cylinder, side, sector and record index,
 2. select a side-track window, flushing a dirty victim before reuse,
-3. on a miss, DMA-read the complete 256-byte sector into the bounce buffer and cache it,
-4. replace only the requested 128-byte half and mark the sector dirty,
+3. on a miss, DMA-read the complete physical sector into the bounce buffer and cache it,
+4. replace only the requested 128-byte record and mark the sector dirty,
 5. defer physical writes for types 0 and 2; for type 1 flush all windows before and after the update.
 
 On 6809, copies between CP/M RAM and the cache use the existing `PhysBuf`
